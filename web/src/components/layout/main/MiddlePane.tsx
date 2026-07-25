@@ -1,74 +1,50 @@
-import { X } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import EditorComponent from "@/components/interactive/Editor"
+import Console from "@/components/interactive/Console"
+import Navbar from "@/components/interactive/Navbar"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
 
 export default function MiddlePane() {
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-white">
-      {/* Env Selector */}
-      <div className="flex items-center gap-2 p-1.5 bg-[#e8eaed] border-b border-gray-300">
-        <button className="px-4 py-1 text-xs font-bold rounded-full bg-blue-100 text-[#005599] border border-blue-200 shadow-sm">
-          Edit
-        </button>
-        <button className="px-4 py-1 text-xs font-bold rounded-full bg-gray-200 text-gray-600 border border-gray-300 shadow-sm hover:bg-gray-300">
-          Execute
-        </button>
-      </div>
-
-      {/* Navbar (File Tabs) */}
-      <div className="flex bg-[#f1f3f4] border-b border-gray-300">
-        <div className="flex items-center gap-2 px-3 py-1 bg-white text-xs text-gray-800 border-r border-gray-300 font-medium">
-          file1.asm
-          <X className="h-3 w-3 cursor-pointer text-gray-400 hover:text-red-500" />
-        </div>
-      </div>
-
-      {/* Editor */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Line Numbers */}
-        <div className="w-10 bg-[#f8f9fa] border-r border-gray-200 text-right pr-2 py-1 text-xs text-gray-400 select-none font-mono">
-          {Array.from({ length: 15 }).map((_, i) => (
-            <div key={i}>{i + 1}</div>
-          ))}
-        </div>
-        {/* Code Area */}
-        <div className="flex-1 p-1 overflow-auto bg-white">
-          <pre className="text-[13px] font-mono text-gray-800 leading-snug">
-            <code>
-              {`impl RiscvCpu {
-    // Constructor for JS
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> RiscvCpu {
-        RiscvCpu {
-            registers: [0; 32],
-            pc: 0,
-            memory: vec![0; 1024 * 1024],
-        }
-    }
-}`}
-            </code>
-          </pre>
-        </div>
-      </div>
-
-      {/* Console */}
-      <div className="h-48 flex flex-col border-t border-gray-300 bg-white">
-        {/* Console Navbar/Tabs */}
-        <div className="flex bg-[#e8eaed] border-b border-gray-300 text-xs font-semibold">
-          <div className="px-4 py-1 bg-white text-gray-800 border-r border-gray-300">
-            Messages
-          </div>
-          <div className="px-4 py-1 text-gray-600 hover:bg-gray-200 cursor-pointer">
-            Run I/O
-          </div>
-        </div>
-        {/* Console Output */}
-        <div className="flex-1 p-2 overflow-y-auto bg-white text-xs font-mono text-gray-800">
-          <p>Assemble: assembling C:\Users\Pichau\Downloads\riscv1.asm</p>
-          <br />
-          <p className="text-red-600">Error in C:\Users\Pichau\Downloads\riscv1.asm line 2 column 7: ""Heyy"" is not a valid integer constant or label</p>
-          <p className="text-red-600">Error in C:\Users\Pichau\Downloads\riscv1.asm line 3 column 10: ""Hiii"" is not a valid integer constant or label</p>
-          <p>Assemble: operation completed with errors.</p>
-        </div>
-      </div>
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-background">
+      <ResizablePanelGroup orientation="vertical" className="flex-1">
+        <ResizablePanel defaultSize={"70%"}>
+          <Tabs defaultValue="edit" className="flex h-full flex-col">
+            <TabsList className="m-2 inline-flex w-fit items-center rounded-xl border border-[#d4d4d4] bg-gradient-to-b from-[#f5f5f5] to-[#e6e6e6] p-1 shadow-inner">
+              <TabsTrigger
+                value="edit"
+                className="rounded-md border border-transparent px-6 py-1 text-sm font-bold text-[#4a4a4a] transition-all data-[state=active]:border-[#9cc8e6] data-[state=active]:bg-gradient-to-b data-[state=active]:from-[#c9e8ff] data-[state=active]:to-[#95d3ff] data-[state=active]:text-[#333333] data-[state=active]:shadow-sm"
+              >
+                Edit
+              </TabsTrigger>
+              <TabsTrigger
+                value="execute"
+                className="rounded-md border border-transparent px-6 py-1 text-sm font-bold text-[#4a4a4a] transition-all data-[state=active]:border-[#9cc8e6] data-[state=active]:bg-gradient-to-b data-[state=active]:from-[#c9e8ff] data-[state=active]:to-[#95d3ff] data-[state=active]:text-[#333333] data-[state=active]:shadow-sm"
+              >
+                Execute
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent
+              value="edit"
+              className="flex flex-1 flex-col overflow-hidden"
+            >
+              <Navbar />
+              <EditorComponent />
+            </TabsContent>
+            <TabsContent value="execute" className="flex-1">
+              Change your password here.
+            </TabsContent>
+          </Tabs>
+        </ResizablePanel>
+        <ResizableHandle />
+        <ResizablePanel defaultSize={"30%"}>
+          <Console />
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   )
 }

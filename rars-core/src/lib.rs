@@ -67,4 +67,19 @@ impl RiscvCpu {
         }
         0
     }
+
+    pub fn get_pc(&mut self) -> u32 {
+        self.pc
+    }
+
+    pub fn assemble(&mut self, source_code: &str) -> Result<(), String>{
+        if source_code.trim().is_empty() {
+            return Err("Error: Source code is empty.".into());
+        }
+
+        self.pc = 0;
+        self.registers = [0; 32];
+
+        Ok(())
+    }
 }

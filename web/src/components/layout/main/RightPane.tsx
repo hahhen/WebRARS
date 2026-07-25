@@ -1,58 +1,21 @@
+import Registers from "@/components/interactive/Registers"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+
 export default function RightPane() {
-  // Mock data for the registers table
-  const registers = [
-    { name: "zero", number: "0", value: "0x00000000" },
-    { name: "ra", number: "1", value: "0x00000000" },
-    { name: "sp", number: "2", value: "0x7fffeffc" },
-    { name: "gp", number: "3", value: "0x10008000" },
-    { name: "tp", number: "4", value: "0x00000000" },
-    { name: "t0", number: "5", value: "0x00000000" },
-    { name: "t1", number: "6", value: "0x00000000" },
-    { name: "t2", number: "7", value: "0x00000000" },
-    { name: "s0/fp", number: "8", value: "0x00000000" },
-    { name: "s1", number: "9", value: "0x00000000" },
-  ]
-
   return (
-    <div className="w-64 lg:w-80 border-l border-gray-300 bg-[#f8f9fa] flex flex-col flex-shrink-0">
-      
-      {/* Env Selector */}
-      <div className="flex px-1 pt-1 bg-[#e8eaed] gap-0.5 text-xs font-semibold overflow-x-auto">
-        <div className="px-3 py-1.5 bg-[#dbebf9] text-[#005599] border border-b-0 border-blue-200 rounded-t-md cursor-pointer whitespace-nowrap">
-          Registers
+    <div className="w-full border-l border-border bg-background flex flex-col shrink-0">
+      <Tabs defaultValue="registers" className="flex h-full flex-col">
+        <div className="w-full p-2 flex justify-center">
+          <TabsList className="inline-flex items-center rounded-xl w-full border max-w-96 border-[#d4d4d4] bg-linear-to-b from-[#f5f5f5] to-[#e6e6e6] p-1 shadow-inner">
+            <TabsTrigger className="rounded-md border border-transparent py-1 text-sm font-bold text-[#4a4a4a] transition-all data-[state=active]:border-[#9cc8e6] data-[state=active]:bg-gradient-to-b data-[state=active]:from-[#c9e8ff] data-[state=active]:to-[#95d3ff] data-[state=active]:text-[#333333] data-[state=active]:shadow-sm" value="registers">Registers</TabsTrigger>
+            <TabsTrigger className="rounded-md border border-transparent py-1 text-sm font-bold text-[#4a4a4a] transition-all data-[state=active]:border-[#9cc8e6] data-[state=active]:bg-gradient-to-b data-[state=active]:from-[#c9e8ff] data-[state=active]:to-[#95d3ff] data-[state=active]:text-[#333333] data-[state=active]:shadow-sm" value="floating-point">Floating Point</TabsTrigger>
+            <TabsTrigger className="rounded-md border border-transparent py-1 text-sm font-bold text-[#4a4a4a] transition-all data-[state=active]:border-[#9cc8e6] data-[state=active]:bg-gradient-to-b data-[state=active]:from-[#c9e8ff] data-[state=active]:to-[#95d3ff] data-[state=active]:text-[#333333] data-[state=active]:shadow-sm" value="control-status">Control and Status</TabsTrigger>
+          </TabsList>
         </div>
-        <div className="px-3 py-1.5 text-gray-600 hover:bg-gray-200 rounded-t-md cursor-pointer whitespace-nowrap">
-          Floating Point
-        </div>
-        <div className="px-3 py-1.5 text-gray-600 hover:bg-gray-200 rounded-t-md cursor-pointer whitespace-nowrap">
-          Control and Status
-        </div>
-      </div>
-
-      {/* Table Container */}
-      <div className="flex-1 overflow-auto bg-white border-t border-gray-300">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead className="bg-[#f1f3f4] sticky top-0 shadow-sm">
-            <tr>
-              <th className="border-b border-r border-gray-300 px-2 py-1.5 font-semibold text-center w-1/3">Name</th>
-              <th className="border-b border-r border-gray-300 px-2 py-1.5 font-semibold text-center w-1/3">Number</th>
-              <th className="border-b border-gray-300 px-2 py-1.5 font-semibold text-center w-1/3">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {registers.map((reg, index) => (
-              <tr 
-                key={index} 
-                className={`border-b border-gray-200 ${index % 2 === 0 ? "bg-[#f8f9fa]" : "bg-white"}`}
-              >
-                <td className="border-r border-gray-200 px-2 py-1">{reg.name}</td>
-                <td className="border-r border-gray-200 px-2 py-1 text-center">{reg.number}</td>
-                <td className="px-2 py-1 font-mono">{reg.value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        <TabsContent value="registers" className="flex flex-1 flex-col overflow-hidden min-h-0">
+          <Registers />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

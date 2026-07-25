@@ -1,38 +1,34 @@
-import { useState } from "react"
 import { Slider } from "@/components/ui/slider"
+import { useEmulatorStore } from "@/lib/store"
 
 export default function RunSpeedSlider() {
-  // Value ranges from 1 to 40 (standard MARS steps) or 0 to 100 as a percentage. 
-  // We'll use 0 to 100 for this example, with 8 segments (9 ticks).
-  const [speed, setSpeed] = useState([100]) 
+  // 1. Subscribe ONLY to the specific state and actions this component needs.
+  // This ensures the slider doesn't re-render when registers or PC change.
+  const runSpeed = useEmulatorStore((state) => state.runSpeed)
+  const setRunSpeed = useEmulatorStore((state) => state.setRunSpeed)
 
-  // Dynamically change the label text based on the slider's value
   const getLabelText = (val: number) => {
     if (val >= 100) {
       return "Run speed at max (no interaction)"
     }
-    // Example of dynamic text for lower speeds
     return `Run speed: ${val.toFixed(0)} inst/sec`
   }
 
   return (
     <div className="flex flex-col w-[300px] gap-1">
-      {/* Label styled to match the blue text in the image */}
       <label className="text-[13px] font-semibold text-[#005599]">
-        {getLabelText(speed[0])}
+        {getLabelText(runSpeed)}
       </label>
 
       <div className="relative pt-1 pb-4">
-        {/* Shadcn Slider */}
         <Slider
-          value={speed}
-          onValueChange={setSpeed}
+          value={[runSpeed]} // Wrap the Zustand number in an array for Shadcn
+          onValueChange={(val) => setRunSpeed(val[0])} // Extract the first number to save to Zustand
           max={100}
-          step={12.5} // 100 / 8 segments = 12.5 to get exactly 9 ticks
+          step={12.5}
           className="relative z-10 cursor-pointer"
         />
 
-        {/* Tick marks mimicking the Java Swing UI */}
         <div 
           className="absolute left-0 right-0 bottom-1 flex justify-between px-2.5 pointer-events-none"
           aria-hidden="true"
