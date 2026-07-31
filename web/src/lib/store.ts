@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { RiscvCpu } from 'rars-core';
+import { RiscvCpu, assemble as rarsAssemble } from 'rars-core';
 
 export type FileNode = {
     id: string;
@@ -24,6 +24,7 @@ interface EmulatorState {
 
     files: FileNode[];
     activeFileId: string | null;
+    machineCode: Uint32Array | null;
 
     openFileIds: string[];
     openFile: (id: string) => void;
@@ -50,6 +51,8 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
 
     registers: new Array(32).fill(0),
     pc: 0,
+
+    machineCode: null,
 
     isRunning: false,
     runSpeed: 100,
@@ -141,10 +144,10 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
             syncUI();
         }
     },
-    
+
     assemble: () => {
         const { cpu, files, activeFileId, syncUI } = get();
-        
+
         if (!cpu || !activeFileId) return;
 
         const activeFile = files.find(f => f.id === activeFileId);
@@ -153,11 +156,16 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
         try {
             // Call the Rust WebAssembly function we just created
             // activeFile.content could be undefined, so fallback to empty string
-            cpu.assemble(activeFile.content || "");
-            
+            const program = rarsAssemble(activeFile.content || "");
+            const machineCode = program.code;
+            const data = program.data;
+            set({ machineCode: machineCode });
+
+            cpu.load_program(machineCode, data);
+
             // Sync the UI so the Registers and PC reset to 0 visually
             syncUI();
-            
+
             // In the future, we will pipe this to your Console component
             console.log("Assemble: operation completed successfully.");
         } catch (error) {

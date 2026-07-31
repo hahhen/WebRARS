@@ -1,7 +1,7 @@
 
 import Menubar from "@/components/layout/header/Menubar";
-import Toolbar from "@/components/layout/header/Toolbar";
-import RunSpeedSlider from "@/components/layout/header/RunSpeedSlider";
+import Toolbar from "@/components/interactive/Toolbar";
+import RunSpeedSlider from "@/components/interactive/RunSpeedSlider";
 import { Button } from "@/components/ui/button";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
@@ -9,7 +9,7 @@ import { useTheme } from "@/components/theme-provider";
 const imgMaskGroup = "https://www.figma.com/api/mcp/asset/8a457996-ab10-42d9-b7fc-af1de6f3860d";
 
 export default function Header() {
-    const {theme, setTheme} = useTheme()
+    const { theme, setTheme } = useTheme()
     return (
         <header className="grid items-start w-full mx-auto">
             {/* Background Image Layer */}

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { useEmulatorStore } from "@/lib/store";
 import {
   File,
   FolderOpen,
@@ -24,6 +25,8 @@ import {
 } from "lucide-react"
 
 export default function Toolbar() {
+  const { assemble } = useEmulatorStore.getState();
+
   return (
     <div className="flex items-center gap-0.5 p-1 border-b bg-muted/80 rounded-lg">
       {/* Grip / Drag handle (Simulação dos pontilhados na lateral esquerda) */}
@@ -73,7 +76,7 @@ export default function Toolbar() {
       <Separator orientation="vertical" className="h-5 mx-1" />
 
       {/* Grupo 3: Execução (Run) */}
-      <Button variant="ghost" size="icon" title="Assemble" disabled className="h-8 w-8">
+      <Button variant="ghost" size="icon" title="Assemble" onClick={assemble} className="h-8 w-8">
         <Wrench className="h-4 w-4" />
       </Button>
       <Button variant="ghost" size="icon" title="Go" disabled className="h-8 w-8">
