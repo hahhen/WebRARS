@@ -1,6 +1,6 @@
 import Header from "@/components/layout/header/Header.tsx";
 import MainLayout from "@/components/layout/main/MainLayout.tsx";
-import { useEmulatorLoop } from "./lib/useEmulatorLoop";
+import { useEmulatorLoop } from "./hooks/useEmulatorLoop";
 
 export function App() {
   useEmulatorLoop();

@@ -239,8 +239,10 @@ impl<'a> Lexer<'a> {
     fn is_instruction(name: &str) -> bool {
         let instructions = [
             "add", "sub", "sll", "slt", "sltu", "xor", "srl", "sra", "or", "and", "addi", "slti",
-            "sltiu", "xori", "ori", "andi", "slli", "srli", "srai", "lw", "lh", "lb", "sw", "sh",
-            "sb", "beq", "bne", "blt", "bge", "jal", "jalr", "lui", "auipc", "ecall", "ebreak",
+            "sltiu", "xori", "ori", "andi", "slli", "srli", "srai", "lb", "lh", "lw", "lbu", "lhu",
+            "jalr", "sb", "sh", "sw", "beq", "bne", "blt", "bge", "bltu", "bgeu", "jal", "lui",
+            "auipc", "ecall", "ebreak", "mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem",
+            "remu", "nop", "mv", "ret", "j", "li", "la", "jr", "ble",
         ];
 
         instructions.contains(&name)

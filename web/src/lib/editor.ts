@@ -69,6 +69,8 @@ const riscvDocs: Record<string, string> = {
     'j': '**Jump**\n\n`j label`\n\nUnconditional jump to `label`. Expands to `jal x0, label`.',
     'call': '**Call Function**\n\n`call label`\n\nCalls a far function. Expands to `auipc x1, ...` and `jalr x1, ...`.',
     'ret': '**Return**\n\n`ret`\n\nReturns from a function. Expands to `jalr x0, 0(x1)`.',
+    'jr': '**Jump Register**\n\n`jr rs`\n\nUnconditional jump to target address in `rs`. Expands to `jalr x0, 0(rs)`.',
+    'ble': '**Branch if Less Than or Equal**\n\n`ble rs1, rs2, label`\n\nBranches to `label` if `rs1 <= rs2` (signed). Expands to `bge rs2, rs1, label`.',
     'beqz': '**Branch if Zero**\n\n`beqz rs, label`\n\nExpands to `beq rs, x0, label`.',
     'bnez': '**Branch if Not Zero**\n\n`bnez rs, label`\n\nExpands to `bne rs, x0, label`.',
 
@@ -139,7 +141,7 @@ export const handleEditorWillMount = (monaco: Monaco) => {
                 'lb', 'lh', 'lw', 'lbu', 'lhu', 'sb', 'sh', 'sw',
                 'ecall', 'ebreak', 
                 // Pseudo-instructions
-                'li', 'mv', 'ret', 'j', 'nop', 'la', 'call'
+                'li', 'mv', 'ret', 'j', 'nop', 'la', 'call', 'jr', 'ble'
             ],
             // RISC-V Registers (ABI names and x0-x31)
             registers: [

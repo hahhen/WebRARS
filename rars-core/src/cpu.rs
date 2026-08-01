@@ -1,3 +1,4 @@
+use crate::assembler::AssembledProgram;
 use wasm_bindgen::prelude::*;
 
 // Exposing the CPU to JS
@@ -9,6 +10,7 @@ pub struct RiscvCpu {
     pub input_mode: InputMode,
     pub is_halted: bool,
     pub heap_pointer: usize,
+    pub program_size: usize,
 }
 
 #[wasm_bindgen]
@@ -25,19 +27,31 @@ impl RiscvCpu {
     // Constructor for JS
     #[wasm_bindgen(constructor)]
     pub fn new() -> RiscvCpu {
-        RiscvCpu {
+        let mut cpu = RiscvCpu {
             registers: [0; 32],
             pc: 0,
-            memory: vec![0; 1024 * 1024], // 1MB Memory
+            memory: vec![0; 1024 * 1024], // 1MB Memory (0x100000)
             input_mode: InputMode::None,
             is_halted: false,
-            heap_pointer: 0x20000, // Heap starts at 128KB
-        }
+            heap_pointer: 0x20000,
+            program_size: 0,
+        };
+        // Initialize sp (x2) to top of memory
+        cpu.registers[2] = cpu.memory.len() as u32; // 0x00100000
+        cpu
     }
 
     pub fn step(&mut self) -> u32 {
-        // Fetch
+        if self.is_halted {
+            return 0;
+        }
+
         let pc: usize = self.pc as usize;
+        if (self.program_size > 0 && pc >= self.program_size) || pc + 4 > self.memory.len() {
+            self.is_halted = true;
+            return 0;
+        }
+
         let instruction_bytes: [u8; 4] = self.memory[pc..pc + 4].try_into().unwrap();
         let instruction: u32 = u32::from_le_bytes(instruction_bytes);
 
@@ -441,7 +455,10 @@ impl RiscvCpu {
                 }
             }
 
-            _ => panic!("Unknown opcode: 0x{:02X} at PC: {}", opcode, self.pc),
+            _ => {
+                self.is_halted = true;
+                return 0;
+            }
         }
 
         // Assign the correctly routed PC to enforce jump/branch evaluation logic
@@ -449,19 +466,22 @@ impl RiscvCpu {
         instruction
     }
 
-    pub fn load_program(&mut self, text: &[u32], data: &[u8]) {
+    pub fn load_program(&mut self, program: &AssembledProgram) {
         self.pc = 0;
         self.registers = [0; 32];
+        self.registers[2] = self.memory.len() as u32;
         self.is_halted = false;
+        self.program_size = program.code().len() * 4;
         // 1. Copy text instructions into memory starting at 0x0
-        for (i, &word) in text.iter().enumerate() {
-            let bytes = word.to_le_bytes();
+        for (i, instruction_code) in program.code().iter().enumerate() {
+            let bytes = instruction_code.instruction().to_le_bytes();
             let addr = i * 4;
             self.memory[addr..addr + 4].copy_from_slice(&bytes);
         }
         // 2. Copy data bytes into memory starting at 0x10000
         let data_start = 0x10000;
-        self.memory[data_start..data_start + data.len()].copy_from_slice(data);
+        let data = program.data();
+        self.memory[data_start..data_start + data.len()].copy_from_slice(&data);
     }
 
     pub fn get_register(&mut self, index: usize) -> u32 {

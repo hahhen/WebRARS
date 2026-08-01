@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { RiscvCpu, assemble as rarsAssemble } from 'rars-core';
+import { RiscvCpu, assemble as rarsAssemble, InstructionCode } from 'rars-core';
 
 export type FileNode = {
     id: string;
@@ -10,39 +10,38 @@ export type FileNode = {
 };
 
 interface EmulatorState {
-    // 1. The Wasm CPU Instance
     cpu: RiscvCpu | null;
     setCpu: (cpu: RiscvCpu) => void;
 
-    // 2. Extracted UI State (Only updated ~60 times a second)
     registers: number[];
     pc: number;
 
-    // 3. Control State
     isRunning: boolean;
-    runSpeed: number; // e.g., 0 = max speed, 1-1000 = instructions per sec
+    setIsRunning: (isRunning: boolean) => void;
+
+    runSpeed: number;
+    setRunSpeed: (speed: number) => void;
 
     files: FileNode[];
     activeFileId: string | null;
-    machineCode: Uint32Array | null;
+    instructionCode: InstructionCode[] | [];
+
+    mode: 'edit' | 'execute';
+    setMode: (mode: 'edit' | 'execute') => void;
 
     openFileIds: string[];
     openFile: (id: string) => void;
     closeFile: (id: string) => void;
-
-
-
-    // 4. Actions
-    setIsRunning: (isRunning: boolean) => void;
-    setRunSpeed: (speed: number) => void;
-    syncUI: () => void;
-    stepOnce: () => void;
-    assemble: () => void;
     createFile: (name: string, isFolder: boolean, parentId: string | null) => void;
     deleteFile: (id: string) => void;
     renameFile: (id: string, newName: string) => void;
     updateFileContent: (id: string, content: string) => void;
     moveFile: (id: string, newParentId: string | null) => void;
+
+
+    syncUI: () => void;
+    stepOnce: () => void;
+    assemble: () => void;
 }
 
 export const useEmulatorStore = create<EmulatorState>((set, get) => ({
@@ -52,11 +51,14 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
     registers: new Array(32).fill(0),
     pc: 0,
 
-    machineCode: null,
+    instructionCode: [],
 
     isRunning: false,
     runSpeed: 100,
     sourceCode: "",
+
+    mode: 'edit',
+    setMode: (mode) => set({ mode }),
 
     files: [{ id: '1', name: 'main.asm', isFolder: false, parentId: null, content: '# Write your RISC-V code here\naddi x1, x0, 5\n' }],
     activeFileId: '1',
@@ -146,9 +148,12 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
     },
 
     assemble: () => {
-        const { cpu, files, activeFileId, syncUI } = get();
-
-        if (!cpu || !activeFileId) return;
+        let { cpu, files, activeFileId, syncUI } = get();
+        if (!cpu) {
+            cpu = new RiscvCpu();
+            set({ cpu });
+        }
+        if (!activeFileId) return;
 
         const activeFile = files.find(f => f.id === activeFileId);
         if (!activeFile || activeFile.isFolder) return;
@@ -157,11 +162,10 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
             // Call the Rust WebAssembly function we just created
             // activeFile.content could be undefined, so fallback to empty string
             const program = rarsAssemble(activeFile.content || "");
-            const machineCode = program.code;
-            const data = program.data;
-            set({ machineCode: machineCode });
 
-            cpu.load_program(machineCode, data);
+            cpu.load_program(program);
+
+            set({ instructionCode: program.code });
 
             // Sync the UI so the Registers and PC reset to 0 visually
             syncUI();

@@ -23,9 +23,12 @@ import {
   HelpCircle,
   GripVertical
 } from "lucide-react"
+import { useEmulatorLoop } from "@/hooks/useEmulatorLoop";
 
 export default function Toolbar() {
-  const { assemble } = useEmulatorStore.getState();
+  const { assemble, setMode, instructionCode, stepOnce, isRunning, setIsRunning } = useEmulatorStore();
+
+  useEmulatorLoop();
 
   return (
     <div className="flex items-center gap-0.5 p-1 border-b bg-muted/80 rounded-lg">
@@ -34,64 +37,29 @@ export default function Toolbar() {
         <GripVertical className="h-4 w-4" />
       </div>
 
-      {/* Grupo 1: Arquivos */}
-      <Button variant="ghost" size="icon" title="New" className="h-8 w-8">
-        <File className="h-4 w-4 text-foreground" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Open" className="h-8 w-8">
-        <FolderOpen className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Save" disabled className="h-8 w-8">
-        <Save className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Save As" disabled className="h-8 w-8">
-        <SaveAll className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Dump Memory" disabled className="h-8 w-8">
-        <Binary className="h-4 w-4" />
-      </Button>
-
-      <Separator orientation="vertical" className="h-5 mx-1" />
-
-      {/* Grupo 2: Edição */}
-      <Button variant="ghost" size="icon" title="Undo" disabled className="h-8 w-8">
-        <Undo className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Redo" disabled className="h-8 w-8">
-        <Redo className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Cut" disabled className="h-8 w-8">
-        <Scissors className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Copy" disabled className="h-8 w-8">
-        <Copy className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Paste" disabled className="h-8 w-8">
-        <ClipboardPaste className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="icon" title="Find/Replace" disabled className="h-8 w-8">
-        <FileSearch className="h-4 w-4" />
-      </Button>
-
-      <Separator orientation="vertical" className="h-5 mx-1" />
-
-      {/* Grupo 3: Execução (Run) */}
-      <Button variant="ghost" size="icon" title="Assemble" onClick={assemble} className="h-8 w-8">
+      {/* Grupo 1: Execução (Run) */}
+      <Button variant="ghost" size="icon" title="Assemble" onClick={() => {
+        assemble()
+        setMode("execute")
+      }} className="h-8 w-8">
         <Wrench className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="icon" title="Go" disabled className="h-8 w-8">
+      <Button variant="ghost" size="icon" title="Go" onClick={() => setIsRunning(true)}
+        {...(instructionCode.length === 0 || isRunning ? { disabled: true } : {})} className="h-8 w-8">
         <Play className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="icon" title="Step" disabled className="h-8 w-8">
+      <Button variant="ghost" size="icon" title="Step Once" onClick={stepOnce}
+        {...(instructionCode.length === 0 || isRunning ? { disabled: true } : {})} className="h-8 w-8">
         <StepForward className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="icon" title="Backstep" disabled className="h-8 w-8">
+      <Button variant="ghost" size="icon" title="Backstep"
+        {...(instructionCode.length === 0 ? { disabled: true } : {})} className="h-8 w-8">
         <StepBack className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="icon" title="Pause" disabled className="h-8 w-8">
+      <Button variant="ghost" size="icon" title="Pause" onClick={() => setIsRunning(false)} {...(!isRunning ? { disabled: true } : {})} className="h-8 w-8">
         <Pause className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="icon" title="Stop" disabled className="h-8 w-8">
+      <Button variant="ghost" size="icon" title="Stop" onClick={() => setIsRunning(false)} {...(!isRunning ? { disabled: true } : {})} className="h-8 w-8">
         <Square className="h-4 w-4" />
       </Button>
       <Button variant="ghost" size="icon" title="Reset" disabled className="h-8 w-8">

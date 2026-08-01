@@ -6,9 +6,43 @@ use crate::lexer::{Lexer, Token};
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
+#[derive(Clone)]
+#[wasm_bindgen]
+pub struct InstructionCode {
+    breakpoint: bool,
+    address: u32,
+    instruction: u32,
+    basic_hex: String,
+    basic_dec: String,
+}
+
+#[wasm_bindgen]
+impl InstructionCode {
+    #[wasm_bindgen(getter)]
+    pub fn breakpoint(&self) -> bool {
+        self.breakpoint
+    }
+    #[wasm_bindgen(getter)]
+    pub fn address(&self) -> u32 {
+        self.address
+    }
+    #[wasm_bindgen(getter)]
+    pub fn instruction(&self) -> u32 {
+        self.instruction
+    }
+    #[wasm_bindgen(getter)]
+    pub fn basic_hex(&self) -> String {
+        self.basic_hex.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn basic_dec(&self) -> String {
+        self.basic_dec.clone()
+    }
+}
+
 #[wasm_bindgen]
 pub struct AssembledProgram {
-    code: Vec<u32>,
+    code: Vec<InstructionCode>,
     data: Vec<u8>,
 }
 
@@ -16,7 +50,7 @@ pub struct AssembledProgram {
 impl AssembledProgram {
     // JavaScript can access program.code and program.data!
     #[wasm_bindgen(getter)]
-    pub fn code(&self) -> Vec<u32> {
+    pub fn code(&self) -> Vec<InstructionCode> {
         self.code.clone()
     }
     #[wasm_bindgen(getter)]
@@ -82,7 +116,7 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
         }
     }
 
-    let mut machine_code = Vec::new();
+    let mut machine_code = Vec::<InstructionCode>::new();
     let mut pc = 0;
     tokens_iter = tokens.iter();
 
@@ -90,6 +124,7 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
         if let Token::Instruction(instruction) = token {
             match instruction.as_str() {
                 // R-Type Instructions (ALU)
+                // mnemonic rd, rs1, rs2
                 "add" | "sub" | "sll" | "slt" | "sltu" | "xor" | "srl" | "sra" | "or" | "and" => {
                     let rd = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
@@ -113,10 +148,18 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     };
 
                     let encoded = encode_r_type(0b0110011, rd, funct3, rs1, rs2, funct7);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, x{}, x{}", instruction, rd, rs1, rs2),
+                        basic_dec: format!("{} x{}, x{}, x{}", instruction, rd, rs1, rs2),
+                    });
+                    pc += 4;
                 }
 
                 // I-Type Instructions (ALU)
+                // mnemonic rd, rs1, imm
                 "addi" | "slti" | "sltiu" | "xori" | "ori" | "andi" | "slli" | "srli" | "srai" => {
                     let rd = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
@@ -140,11 +183,17 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     };
 
                     let encoded = encode_i_type(0b0010011, rd, funct3, rs1, actual_imm);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, x{}, {}", instruction, rd, rs1, imm),
+                        basic_dec: format!("{} x{}, x{}, {}", instruction, rd, rs1, imm),
+                    });
                 }
 
                 // I-Type Instructions (Loads & JALR)
-                // Using imm(rs1) syntax
+                // mnemonic rd, imm(rs1)
                 "lb" | "lh" | "lw" | "lbu" | "lhu" | "jalr" => {
                     let rd = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
@@ -155,7 +204,13 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
 
                     if instruction == "jalr" {
                         let encoded = encode_i_type(0b1100111, rd, 0b000, rs1, imm);
-                        machine_code.push(encoded);
+                        machine_code.push(InstructionCode {
+                            breakpoint: false,
+                            address: pc,
+                            instruction: encoded,
+                            basic_hex: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
+                            basic_dec: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
+                        });
                     } else {
                         let funct3 = match instruction.as_str() {
                             "lb" => 0b000,
@@ -166,11 +221,18 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                             _ => unreachable!(),
                         };
                         let encoded = encode_i_type(0b0000011, rd, funct3, rs1, imm);
-                        machine_code.push(encoded);
+                        machine_code.push(InstructionCode {
+                            breakpoint: false,
+                            address: pc,
+                            instruction: encoded,
+                            basic_hex: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
+                            basic_dec: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
+                        });
                     }
                 }
 
                 // S-Type Instructions
+                // mnemonic rs2, imm(rs1)
                 "sb" | "sh" | "sw" => {
                     let rs2 = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
@@ -186,10 +248,17 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                         _ => unreachable!(),
                     };
                     let encoded = encode_s_type(0b0100011, funct3, rs1, rs2, imm);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, {}(x{})", instruction, rs2, imm, rs1),
+                        basic_dec: format!("{} x{}, {}(x{})", instruction, rs2, imm, rs1),
+                    });
                 }
 
                 // B-Type Instructions (Branches)
+                // mnemonic rs1, rs2, label
                 "beq" | "bne" | "blt" | "bge" | "bltu" | "bgeu" => {
                     let rs1 = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
@@ -217,10 +286,17 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     };
 
                     let encoded = encode_b_type(0b1100011, funct3, rs1, rs2, offset);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, x{}, {:#x}", instruction, rs1, rs2, offset),
+                        basic_dec: format!("{} x{}, x{}, {}", instruction, rs1, rs2, offset),
+                    });
                 }
 
                 // U-Type Instructions
+                // mnemonic rd, imm
                 "lui" | "auipc" => {
                     let rd = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
@@ -233,15 +309,30 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     };
 
                     let encoded = encode_u_type(opcode, rd, imm);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, {}", instruction, rd, imm),
+                        basic_dec: format!("{} x{}, {}", instruction, rd, imm),
+                    });
                 }
 
                 // J-Type Instructions
+                // mnemonic rd, label  OR  mnemonic label (default rd = ra / x1)
                 "jal" => {
-                    let rd = get_register_number(tokens_iter.next().unwrap());
-                    tokens_iter.next(); // Skip comma
+                    let first_token = tokens_iter.next().unwrap();
+                    let (rd, label_token) = match first_token {
+                        Token::Register(_) => {
+                            let rd = get_register_number(first_token);
+                            tokens_iter.next(); // Skip comma
+                            let label_token = tokens_iter.next().unwrap();
+                            (rd, label_token)
+                        }
+                        Token::LabelRef(_) => (1, first_token),
+                        _ => panic!("Expected register or label reference for jal"),
+                    };
 
-                    let label_token = tokens_iter.next().unwrap();
                     let offset = if let Token::LabelRef(label_name) = label_token {
                         let target_addr = symbol_table
                             .get(label_name)
@@ -252,7 +343,13 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     };
 
                     let encoded = encode_j_type(0b1101111, rd, offset);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, {:#x}", instruction, rd, offset),
+                        basic_dec: format!("{} x{}, {}", instruction, rd, offset),
+                    });
                 }
 
                 // System / Environment Instructions
@@ -262,7 +359,13 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                         "ebreak" => 0x00100073, // Translates to 000000000001 00000 000 00000 1110011
                         _ => unreachable!(),
                     };
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{}", instruction),
+                        basic_dec: format!("{}", instruction),
+                    });
                 }
 
                 // RV32M Extension (Multiply/Divide)
@@ -287,14 +390,26 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
 
                     // RV32M instructions all share opcode 0x33 (0b0110011) and funct7 0x01 (0b0000001)
                     let encoded = encode_r_type(0b0110011, rd, funct3, rs1, rs2, 0b0000001);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("{} x{}, x{}, x{}", instruction, rd, rs1, rs2),
+                        basic_dec: format!("{} x{}, x{}, x{}", instruction, rd, rs1, rs2),
+                    });
                 }
 
                 // Pseudo-Instructions
                 "nop" => {
                     // nop is equivalent to: addi x0, x0, 0
                     let encoded = encode_i_type(0b0010011, 0, 0b000, 0, 0);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("addi x0, x0, 0"),
+                        basic_dec: format!("addi x0, x0, 0"),
+                    });
                 }
 
                 "mv" => {
@@ -304,13 +419,66 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     let rs = get_register_number(tokens_iter.next().unwrap());
 
                     let encoded = encode_i_type(0b0010011, rd, 0b000, rs, 0);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("addi x{}, x{}, 0", rd, rs),
+                        basic_dec: format!("addi x{}, x{}, 0", rd, rs),
+                    });
                 }
 
                 "ret" => {
                     // ret is equivalent to: jalr x0, 0(x1)  (Jump to Return Address)
                     let encoded = encode_i_type(0b1100111, 0, 0b000, 1, 0);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("jalr x0, 0(x1)"),
+                        basic_dec: format!("jalr x0, 0(x1)"),
+                    });
+                }
+
+                "jr" => {
+                    // jr rs is equivalent to: jalr x0, 0(rs)
+                    let rs = get_register_number(tokens_iter.next().unwrap());
+
+                    let encoded = encode_i_type(0b1100111, 0, 0b000, rs, 0);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("jalr x0, 0(x{})", rs),
+                        basic_dec: format!("jalr x0, 0(x{})", rs),
+                    });
+                }
+
+                "ble" => {
+                    // ble rs1, rs2, label is equivalent to: bge rs2, rs1, label
+                    let rs1 = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+                    let rs2 = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+
+                    let label_token = tokens_iter.next().unwrap();
+                    let offset = if let Token::LabelRef(label_name) = label_token {
+                        let target_addr = symbol_table
+                            .get(label_name)
+                            .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                        (*target_addr as i32 - pc as i32) as u32
+                    } else {
+                        panic!("Expected a label reference for ble!");
+                    };
+
+                    let encoded = encode_b_type(0b1100011, 0b101, rs2, rs1, offset);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("bge x{}, x{}, {:#x}", rs2, rs1, offset),
+                        basic_dec: format!("bge x{}, x{}, {}", rs2, rs1, offset),
+                    });
                 }
 
                 "j" => {
@@ -326,7 +494,13 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     };
 
                     let encoded = encode_j_type(0b1101111, 0, offset);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("jal x0, {:#x}", offset),
+                        basic_dec: format!("jal x0, {}", offset),
+                    });
                 }
 
                 "li" => {
@@ -336,7 +510,13 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     let imm = get_immediate_value(tokens_iter.next().unwrap());
 
                     let encoded = encode_i_type(0b0010011, rd, 0b000, 0, imm);
-                    machine_code.push(encoded);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("addi x{}, x0, {}", rd, imm),
+                        basic_dec: format!("addi x{}, x0, {}", rd, imm),
+                    });
                 }
 
                 "la" => {
@@ -356,11 +536,23 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     let hi = ((offset as i32 + 0x800) as u32) >> 12;
 
                     let inst_lui = encode_u_type(0b0110111, rd, hi);
-                    machine_code.push(inst_lui);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: inst_lui,
+                        basic_hex: format!("lui x{}, {:#x}", rd, hi),
+                        basic_dec: format!("lui x{}, {}", rd, hi),
+                    });
                     pc += 4;
 
                     let inst_addi = encode_i_type(0b0010011, rd, 0b000, rd, lo as u32);
-                    machine_code.push(inst_addi);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: inst_addi,
+                        basic_hex: format!("addi x{}, x{}, {:#x}", rd, rd, lo),
+                        basic_dec: format!("addi x{}, x{}, {}", rd, rd, lo),
+                    });
                 }
 
                 _ => panic!("Unsupported instruction: {}", instruction),

@@ -97,6 +97,19 @@ fn test_jalr() {
     );
 }
 
+#[test]
+fn test_jr() {
+    // jr x1 -> jalr x0, 0(x1)
+    run_cpu_test_steps(
+        "addi x1, x0, 12\n\
+         jr x1\n\
+         addi x3, x0, 1\n\
+         addi x4, x0, 1",
+        3,
+        &[(1, 12), (3, 0), (4, 1)], // x3 is skipped
+    );
+}
+
 // 3. Branches
 #[test]
 fn test_beq() {
@@ -146,6 +159,21 @@ fn test_bge() {
         "addi x1, x0, 5\n\
          addi x2, x0, -1\n\
          bge x1, x2, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 0), (4, 1)],
+    );
+}
+
+#[test]
+fn test_ble() {
+    // 5 <= 5 should branch
+    run_cpu_test_steps(
+        "addi x1, x0, 5\n\
+         addi x2, x0, 5\n\
+         ble x1, x2, skip\n\
          addi x3, x0, 1\n\
          skip:\n\
          addi x4, x0, 1",
@@ -410,4 +438,29 @@ fn test_ebreak() {
     cpu.load_program(&u32_code);
     cpu.step();
     assert_eq!(cpu.is_halted, true);
+}
+
+#[test]
+fn test_jal_syntax() {
+    let source = "
+        jal target
+        jal t0, target2
+    target:
+        nop
+    target2:
+        nop
+    ";
+    let u32_code = assemble(source).unwrap();
+    let mut cpu = RiscvCpu::new();
+    cpu.load_program(&u32_code);
+
+    // Step 1: jal target -> jumps to PC=8, sets ra (x1) = 4
+    cpu.step();
+    assert_eq!(cpu.get_register(1), 4);
+    assert_eq!(cpu.get_pc(), 8);
+
+    // Step 2: jal t0, target2 -> jumps to PC=12, sets t0 (x5) = 12
+    cpu.step();
+    assert_eq!(cpu.get_register(5), 12);
+    assert_eq!(cpu.get_pc(), 12);
 }
