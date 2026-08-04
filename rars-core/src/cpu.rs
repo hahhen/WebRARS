@@ -11,6 +11,7 @@ pub struct RiscvCpu {
     pub is_halted: bool,
     pub heap_pointer: usize,
     pub program_size: usize,
+    stdout: String,
 }
 
 #[wasm_bindgen]
@@ -35,6 +36,7 @@ impl RiscvCpu {
             is_halted: false,
             heap_pointer: 0x20000,
             program_size: 0,
+            stdout: String::new(),
         };
         // Initialize sp (x2) to top of memory
         cpu.registers[2] = cpu.memory.len() as u32; // 0x00100000
@@ -43,12 +45,16 @@ impl RiscvCpu {
 
     pub fn step(&mut self) -> u32 {
         if self.is_halted {
+            self.stdout
+                .push_str("\n-- program is finished running (0) --\n");
             return 0;
         }
 
         let pc: usize = self.pc as usize;
         if (self.program_size > 0 && pc >= self.program_size) || pc + 4 > self.memory.len() {
             self.is_halted = true;
+            self.stdout
+                .push_str("\n-- program is finished running (0) --\n");
             return 0;
         }
 
@@ -383,9 +389,7 @@ impl RiscvCpu {
 
                         match syscall_id {
                             1 => {
-                                // Print Integer
-                                #[cfg(target_arch = "wasm32")]
-                                print_to_ui(&a0.to_string());
+                                self.stdout.push_str(&a0.to_string());
                             }
                             4 => {
                                 // Print String
@@ -396,8 +400,7 @@ impl RiscvCpu {
                                     addr += 1;
                                 }
                                 if let Ok(parsed_string) = String::from_utf8(string_bytes) {
-                                    #[cfg(target_arch = "wasm32")]
-                                    print_to_ui(&parsed_string);
+                                    self.stdout.push_str(&parsed_string);
                                 }
                             }
                             5 => {
@@ -430,12 +433,13 @@ impl RiscvCpu {
                             10 => {
                                 // Exit
                                 self.is_halted = true;
+                                self.stdout
+                                    .push_str("\n-- program is finished running (0) --\n");
                             }
                             11 => {
                                 // Print Character
                                 let char_val = (a0 as u8) as char;
-                                #[cfg(target_arch = "wasm32")]
-                                print_to_ui(&char_val.to_string());
+                                self.stdout.push(char_val);
                             }
                             12 => {
                                 // Read Character
@@ -450,6 +454,8 @@ impl RiscvCpu {
                     0x001 => {
                         // EBREAK
                         self.is_halted = true;
+                        self.stdout
+                            .push_str("\n-- program is finished running (0) --\n");
                     }
                     _ => panic!("Unknown SYSTEM instruction: 0x{:X}", func12),
                 }
@@ -457,6 +463,8 @@ impl RiscvCpu {
 
             _ => {
                 self.is_halted = true;
+                self.stdout
+                    .push_str("\n-- program is finished running (0) --\n");
                 return 0;
             }
         }
@@ -493,6 +501,14 @@ impl RiscvCpu {
 
     pub fn get_pc(&mut self) -> u32 {
         self.pc
+    }
+
+    pub fn flush_stdout(&mut self) -> String {
+        std::mem::take(&mut self.stdout)
+    }
+
+    pub fn clear_stdout(&mut self) {
+        self.stdout.clear();
     }
 
     pub fn provide_integer_input(&mut self, data: u32) {
@@ -532,13 +548,6 @@ impl RiscvCpu {
             self.input_mode = InputMode::None;
         }
     }
-}
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-extern "C" {
-    // This tells Wasm to look for a JS function named `print_to_ui`
-    fn print_to_ui(s: &str);
 }
 
 #[cfg(test)]

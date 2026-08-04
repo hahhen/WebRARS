@@ -5,13 +5,8 @@ import {
   MenubarGroup,
   MenubarItem,
   MenubarMenu,
-  MenubarRadioGroup,
-  MenubarRadioItem,
   MenubarSeparator,
   MenubarShortcut,
-  MenubarSub,
-  MenubarSubContent,
-  MenubarSubTrigger,
   MenubarTrigger,
 } from "@/components/ui/menubar"
 
@@ -20,10 +15,10 @@ export default function MenubarHeader() {
     <Menubar>
       {/* Menu: File */}
       <MenubarMenu>
-        <MenubarTrigger>File</MenubarTrigger>
+        <MenubarTrigger className="font-bold">File</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
-            <MenubarItem>New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
+            <MenubarItem >New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
             <MenubarItem>Open <MenubarShortcut>Ctrl+O</MenubarShortcut></MenubarItem>
             <MenubarItem>Close <MenubarShortcut>Ctrl+W</MenubarShortcut></MenubarItem>
             <MenubarItem>Close all</MenubarItem>
@@ -40,7 +35,7 @@ export default function MenubarHeader() {
 
       {/* Menu: Edit */}
       <MenubarMenu>
-        <MenubarTrigger>Edit</MenubarTrigger>
+        <MenubarTrigger className="font-bold">Edit</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>Undo <MenubarShortcut>Ctrl+Z</MenubarShortcut></MenubarItem>
@@ -62,7 +57,7 @@ export default function MenubarHeader() {
 
       {/* Menu: Run (Baseado no padrão MARS) */}
       <MenubarMenu>
-        <MenubarTrigger>Run</MenubarTrigger>
+        <MenubarTrigger className="font-bold">Run</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>Assemble <MenubarShortcut>F3</MenubarShortcut></MenubarItem>
@@ -82,7 +77,7 @@ export default function MenubarHeader() {
 
       {/* Menu: Settings */}
       <MenubarMenu>
-        <MenubarTrigger>Settings</MenubarTrigger>
+        <MenubarTrigger className="font-bold">Settings</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarCheckboxItem checked={false}>Show Labels Window (symbol table)</MenubarCheckboxItem>
@@ -118,7 +113,7 @@ export default function MenubarHeader() {
 
       {/* Menu: Tools */}
       <MenubarMenu>
-        <MenubarTrigger>Tools</MenubarTrigger>
+        <MenubarTrigger className="font-bold">Tools</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>Digital Lab Sim</MenubarItem>
@@ -138,7 +133,7 @@ export default function MenubarHeader() {
 
       {/* Menu: Help */}
       <MenubarMenu>
-        <MenubarTrigger>Help</MenubarTrigger>
+        <MenubarTrigger className="font-bold">Help</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>Help <MenubarShortcut>F1</MenubarShortcut></MenubarItem>

@@ -95,12 +95,61 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                         }
                     }
                 }
+                ".space" => {
+                    if let Some(Token::Immediate(bytes)) = tokens_iter.next() {
+                        if current_section == Section::Data {
+                            let count = (*bytes).max(0) as usize;
+                            data_address += count as u32;
+                            data_bytes.resize(data_bytes.len() + count, 0x00);
+                        }
+                    }
+                }
+                ".align" => {
+                    if let Some(Token::Immediate(n)) = tokens_iter.next() {
+                        let align_bytes = 1u32 << (*n).clamp(0, 16);
+                        let addr = match current_section {
+                            Section::Text => text_address,
+                            Section::Data => data_address,
+                        };
+                        let rem = addr % align_bytes;
+                        if rem != 0 {
+                            let pad = align_bytes - rem;
+                            match current_section {
+                                Section::Text => text_address += pad,
+                                Section::Data => {
+                                    data_address += pad;
+                                    data_bytes.resize(data_bytes.len() + pad as usize, 0x00);
+                                }
+                            }
+                        }
+                    }
+                }
+                ".globl" | ".global" => {
+                    tokens_iter.next();
+                }
                 _ => {}
             },
             Token::Instruction(inst) => {
                 if current_section == Section::Text {
                     if inst == "la" {
-                        text_address += 4
+                        text_address += 4;
+                    } else if inst == "li" {
+                        let mut lookahead = tokens_iter.clone();
+                        if let Some(Token::Register(_)) = lookahead.next() {
+                            if let Some(Token::Comma) = lookahead.next() {
+                                match lookahead.next() {
+                                    Some(Token::Immediate(val)) => {
+                                        if *val < -2048 || *val > 2047 {
+                                            text_address += 4;
+                                        }
+                                    }
+                                    Some(Token::LabelRef(_)) => {
+                                        text_address += 4;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
                     }
                     text_address += 4; // Adding 4 bytes to the PC
                 }
@@ -155,7 +204,6 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                         basic_hex: format!("{} x{}, x{}, x{}", instruction, rd, rs1, rs2),
                         basic_dec: format!("{} x{}, x{}, x{}", instruction, rd, rs1, rs2),
                     });
-                    pc += 4;
                 }
 
                 // I-Type Instructions (ALU)
@@ -481,6 +529,110 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                     });
                 }
 
+                "bgt" => {
+                    // bgt rs1, rs2, label is equivalent to: blt rs2, rs1, label
+                    let rs1 = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+                    let rs2 = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+
+                    let label_token = tokens_iter.next().unwrap();
+                    let offset = if let Token::LabelRef(label_name) = label_token {
+                        let target_addr = symbol_table
+                            .get(label_name)
+                            .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                        (*target_addr as i32 - pc as i32) as u32
+                    } else {
+                        panic!("Expected a label reference for bgt!");
+                    };
+
+                    let encoded = encode_b_type(0b1100011, 0b100, rs2, rs1, offset);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("blt x{}, x{}, {:#x}", rs2, rs1, offset),
+                        basic_dec: format!("blt x{}, x{}, {}", rs2, rs1, offset),
+                    });
+                }
+
+                "bgtu" => {
+                    // bgtu rs1, rs2, label is equivalent to: bltu rs2, rs1, label
+                    let rs1 = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+                    let rs2 = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+
+                    let label_token = tokens_iter.next().unwrap();
+                    let offset = if let Token::LabelRef(label_name) = label_token {
+                        let target_addr = symbol_table
+                            .get(label_name)
+                            .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                        (*target_addr as i32 - pc as i32) as u32
+                    } else {
+                        panic!("Expected a label reference for bgtu!");
+                    };
+
+                    let encoded = encode_b_type(0b1100011, 0b110, rs2, rs1, offset);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("bltu x{}, x{}, {:#x}", rs2, rs1, offset),
+                        basic_dec: format!("bltu x{}, x{}, {}", rs2, rs1, offset),
+                    });
+                }
+
+                "bnez" => {
+                    // bnez rs, label is equivalent to: bne rs, x0, label
+                    let rs = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+
+                    let label_token = tokens_iter.next().unwrap();
+                    let offset = if let Token::LabelRef(label_name) = label_token {
+                        let target_addr = symbol_table
+                            .get(label_name)
+                            .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                        (*target_addr as i32 - pc as i32) as u32
+                    } else {
+                        panic!("Expected a label reference for bnez!");
+                    };
+
+                    let encoded = encode_b_type(0b1100011, 0b001, rs, 0, offset);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("bne x{}, x0, {:#x}", rs, offset),
+                        basic_dec: format!("bne x{}, x0, {}", rs, offset),
+                    });
+                }
+
+                "beqz" => {
+                    // beqz rs, label is equivalent to: beq rs, x0, label
+                    let rs = get_register_number(tokens_iter.next().unwrap());
+                    tokens_iter.next(); // Skip comma
+
+                    let label_token = tokens_iter.next().unwrap();
+                    let offset = if let Token::LabelRef(label_name) = label_token {
+                        let target_addr = symbol_table
+                            .get(label_name)
+                            .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                        (*target_addr as i32 - pc as i32) as u32
+                    } else {
+                        panic!("Expected a label reference for beqz!");
+                    };
+
+                    let encoded = encode_b_type(0b1100011, 0b000, rs, 0, offset);
+                    machine_code.push(InstructionCode {
+                        breakpoint: false,
+                        address: pc,
+                        instruction: encoded,
+                        basic_hex: format!("beq x{}, x0, {:#x}", rs, offset),
+                        basic_dec: format!("beq x{}, x0, {}", rs, offset),
+                    });
+                }
+
                 "j" => {
                     // j label is equivalent to: jal x0, label
                     let label_token = tokens_iter.next().unwrap();
@@ -504,19 +656,52 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                 }
 
                 "li" => {
-                    // li rd, imm is equivalent to: addi rd, x0, imm
                     let rd = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
-                    let imm = get_immediate_value(tokens_iter.next().unwrap());
+                    let imm_token = tokens_iter.next().unwrap();
+                    let imm = match imm_token {
+                        Token::Immediate(val) => *val,
+                        Token::LabelRef(label_name) => {
+                            let target_addr = symbol_table
+                                .get(label_name)
+                                .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                            *target_addr as i32
+                        }
+                        _ => panic!("Expected immediate or label reference for li"),
+                    };
 
-                    let encoded = encode_i_type(0b0010011, rd, 0b000, 0, imm);
-                    machine_code.push(InstructionCode {
-                        breakpoint: false,
-                        address: pc,
-                        instruction: encoded,
-                        basic_hex: format!("addi x{}, x0, {}", rd, imm),
-                        basic_dec: format!("addi x{}, x0, {}", rd, imm),
-                    });
+                    if imm >= -2048 && imm <= 2047 {
+                        let encoded = encode_i_type(0b0010011, rd, 0b000, 0, imm as u32);
+                        machine_code.push(InstructionCode {
+                            breakpoint: false,
+                            address: pc,
+                            instruction: encoded,
+                            basic_hex: format!("addi x{}, x0, {}", rd, imm),
+                            basic_dec: format!("addi x{}, x0, {}", rd, imm),
+                        });
+                    } else {
+                        let lo = (imm << 20) >> 20;
+                        let hi = ((imm as u32).wrapping_sub(lo as u32)) >> 12;
+
+                        let inst_lui = encode_u_type(0b0110111, rd, hi);
+                        machine_code.push(InstructionCode {
+                            breakpoint: false,
+                            address: pc,
+                            instruction: inst_lui,
+                            basic_hex: format!("lui x{}, {:#x}", rd, hi),
+                            basic_dec: format!("lui x{}, {}", rd, hi),
+                        });
+                        pc += 4;
+
+                        let inst_addi = encode_i_type(0b0010011, rd, 0b000, rd, lo as u32);
+                        machine_code.push(InstructionCode {
+                            breakpoint: false,
+                            address: pc,
+                            instruction: inst_addi,
+                            basic_hex: format!("addi x{}, x{}, {:#x}", rd, rd, lo),
+                            basic_dec: format!("addi x{}, x{}, {}", rd, rd, lo),
+                        });
+                    }
                 }
 
                 "la" => {

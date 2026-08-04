@@ -1,4 +1,12 @@
+import { useEmulatorStore } from "@/lib/store"
+import { useEffect, useRef } from "react";
+
 export default function Console() {
+    const consoleOutput = useEmulatorStore((state) => state.consoleOutput);
+    const bottomRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [consoleOutput]);
     return (
         <div className="h-full flex flex-col border-t border-border bg-background">
             {/* Console Navbar/Tabs */}
@@ -11,12 +19,9 @@ export default function Console() {
                 </div>
             </div>
             {/* Console Output */}
-            <div className="flex-1 p-2 overflow-y-auto bg-background text-xs font-mono">
-                <p>Assemble: assembling C:\Users\Pichau\Downloads\riscv1.asm</p>
-                <br />
-                <p className="text-red-600">Error in C:\Users\Pichau\Downloads\riscv1.asm line 2 column 7: ""Heyy"" is not a valid integer constant or label</p>
-                <p className="text-red-600">Error in C:\Users\Pichau\Downloads\riscv1.asm line 3 column 10: ""Hiii"" is not a valid integer constant or label</p>
-                <p>Assemble: operation completed with errors.</p>
+            <div className="flex-1 p-2 overflow-y-auto bg-background text-xs font-mono whitespace-pre-wrap">
+                {consoleOutput}
+                <div ref={bottomRef} />
             </div>
         </div>
     )

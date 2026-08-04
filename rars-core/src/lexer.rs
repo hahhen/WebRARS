@@ -242,7 +242,7 @@ impl<'a> Lexer<'a> {
             "sltiu", "xori", "ori", "andi", "slli", "srli", "srai", "lb", "lh", "lw", "lbu", "lhu",
             "jalr", "sb", "sh", "sw", "beq", "bne", "blt", "bge", "bltu", "bgeu", "jal", "lui",
             "auipc", "ecall", "ebreak", "mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem",
-            "remu", "nop", "mv", "ret", "j", "li", "la", "jr", "ble",
+            "remu", "nop", "mv", "ret", "j", "li", "la", "jr", "ble", "bgt", "bgtu", "bnez", "beqz",
         ];
 
         instructions.contains(&name)

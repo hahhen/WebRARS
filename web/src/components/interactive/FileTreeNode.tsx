@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { ChevronDown, ChevronRight, File, Folder } from "lucide-react";
 import { useEmulatorStore, type FileNode } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -43,31 +43,53 @@ export default function FileTreeNode({ node, allFiles }: { node: FileNode; allFi
     }
   };
 
+  const dragCounter = useRef(0);
+
   // --- Drag and Drop Handlers ---
   const handleDragStart = (e: React.DragEvent) => {
     e.stopPropagation();
     e.dataTransfer.setData("nodeId", node.id);
+    e.dataTransfer.setData("text/plain", node.id);
     e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!node.isFolder) return;
+    dragCounter.current += 1;
+    if (dragCounter.current === 1) {
+      setIsDragOver(true);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault(); // Must prevent default to allow dropping
     e.stopPropagation();
-    if (node.isFolder && !isDragOver) setIsDragOver(true);
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "move";
+    }
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
     e.stopPropagation();
-    if (node.isFolder) setIsDragOver(false);
+    if (!node.isFolder) return;
+    dragCounter.current -= 1;
+    if (dragCounter.current <= 0) {
+      dragCounter.current = 0;
+      setIsDragOver(false);
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    dragCounter.current = 0;
     setIsDragOver(false);
 
     if (node.isFolder) {
-      const draggedId = e.dataTransfer.getData("nodeId");
+      const draggedId = e.dataTransfer.getData("nodeId") || e.dataTransfer.getData("text/plain");
       if (draggedId && draggedId !== node.id) {
         moveFile(draggedId, node.id);
         setIsOpen(true); // Open folder automatically to reveal dropped item
@@ -83,17 +105,17 @@ export default function FileTreeNode({ node, allFiles }: { node: FileNode; allFi
             <div
               draggable
               onDragStart={handleDragStart}
+              onDragEnter={handleDragEnter}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
               className={cn(
-                "flex items-center px-1 mt-1 cursor-pointer rounded-sm transition-colors",
+                "flex items-center px-1 py-1 mt-1 cursor-pointer rounded-sm transition-colors",
                 isDragOver ? "bg-blue-100 ring-1 ring-blue-400 dark:bg-blue-900/50" : "hover:bg-gray-200 dark:hover:bg-gray-800"
               )}
               onClick={() => setIsOpen(!isOpen)}
             >
               {isOpen ? <ChevronDown className="h-3 w-3 mr-1" /> : <ChevronRight className="h-3 w-3 mr-1" />}
-              <Folder className="h-3 w-3 mr-1 text-blue-500 fill-blue-500/20" />
               <span className="text-sm">{node.name}</span>
             </div>
           </ContextMenuTrigger>

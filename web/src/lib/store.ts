@@ -16,6 +16,9 @@ interface EmulatorState {
     registers: number[];
     pc: number;
 
+    consoleOutput: String;
+    clearConsole: (console: String) => void;
+
     isRunning: boolean;
     setIsRunning: (isRunning: boolean) => void;
 
@@ -26,8 +29,8 @@ interface EmulatorState {
     activeFileId: string | null;
     instructionCode: InstructionCode[] | [];
 
-    mode: 'edit' | 'execute';
-    setMode: (mode: 'edit' | 'execute') => void;
+    mode: "edit" | "execute";
+    setMode: (mode: "edit" | "execute") => void;
 
     openFileIds: string[];
     openFile: (id: string) => void;
@@ -51,13 +54,16 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
     registers: new Array(32).fill(0),
     pc: 0,
 
+    consoleOutput: "",
+    clearConsole: () => set({ consoleOutput: "" }),
+
     instructionCode: [],
 
     isRunning: false,
     runSpeed: 100,
     sourceCode: "",
 
-    mode: 'edit',
+    mode: "edit",
     setMode: (mode) => set({ mode }),
 
     files: [{ id: '1', name: 'main.asm', isFolder: false, parentId: null, content: '# Write your RISC-V code here\naddi x1, x0, 5\n' }],
@@ -123,19 +129,35 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
     // This is the magic function. It pulls the LATEST state from Wasm 
     // into React. We only call this when we want the UI to visually update.
     syncUI: () => {
-        const { cpu } = get();
+        const { cpu, registers, pc, consoleOutput } = get();
         if (!cpu) return;
 
-        const currentRegisters = [];
+        const newPc = cpu.get_pc();
+        let registersChanged = false;
+
         for (let i = 0; i < 32; i++) {
-            currentRegisters.push(cpu.get_register(i));
+            if (registers[i] !== cpu.get_register(i)) {
+                registersChanged = true;
+                break;
+            }
         }
 
-        set({
-            registers: currentRegisters,
-            // Assuming you add a get_pc() method to your Rust code!
-            pc: cpu.get_pc()
-        });
+        if (registersChanged || pc !== newPc) {
+            const currentRegisters = registersChanged
+                ? Array.from({ length: 32 }, (_, i) => cpu.get_register(i))
+                : registers;
+
+            set({
+                registers: currentRegisters,
+                pc: newPc
+            });
+        }
+
+        // Sync console output
+        const newOutput = cpu.flush_stdout();
+        if (newOutput) {
+            set({ consoleOutput: consoleOutput + newOutput });
+        }
     },
 
     // Manual step (for your future step button)
@@ -148,7 +170,8 @@ export const useEmulatorStore = create<EmulatorState>((set, get) => ({
     },
 
     assemble: () => {
-        let { cpu, files, activeFileId, syncUI } = get();
+        let { cpu, files, activeFileId, syncUI, setIsRunning } = get();
+        setIsRunning(false);
         if (!cpu) {
             cpu = new RiscvCpu();
             set({ cpu });

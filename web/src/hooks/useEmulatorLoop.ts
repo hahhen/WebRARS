@@ -31,13 +31,17 @@ export function useEmulatorLoop() {
       try {
         if (runSpeed >= 100) {
           // --- MAX SPEED MODE ---
-          for (let i = 0; i < 10_000; i++) {
-            if (cpu.is_halted) {
-              setIsRunning(false);
-              break;
+          // Use a time budget (8ms) per animation frame to prevent blocking the UI thread
+          const startFrameTime = performance.now();
+          while (performance.now() - startFrameTime < 8) {
+            for (let i = 0; i < 500; i++) {
+              if (cpu.is_halted) {
+                setIsRunning(false);
+                break;
+              }
+              cpu.step();
             }
-            cpu.step();
-            // TODO later: Add a check here to break the loop if the program hits an exit syscall
+            if (cpu.is_halted) break;
           }
         } else if (runSpeed > 0) {
           // --- THROTTLED MODE (e.g., 12.5, 25, 50 IPS) ---

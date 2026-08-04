@@ -15,8 +15,8 @@ export default function RunSpeedSlider() {
   }
 
   return (
-    <div className="flex flex-col w-[300px] gap-1">
-      <label className="text-[13px] font-semibold text-[#005599]">
+    <div className="flex flex-col w-72 gap-1 md:flex">
+      <label className="text-xs font-semibold">
         {getLabelText(runSpeed)}
       </label>
 
@@ -29,14 +29,14 @@ export default function RunSpeedSlider() {
           className="relative z-10 cursor-pointer"
         />
 
-        <div 
+        <div
           className="absolute left-0 right-0 bottom-1 flex justify-between px-2.5 pointer-events-none"
           aria-hidden="true"
         >
           {Array.from({ length: 9 }).map((_, i) => (
-            <div 
-              key={i} 
-              className="h-1.5 w-[1px] bg-blue-900/30" 
+            <div
+              key={i}
+              className="h-1.5 w-[1px] bg-blue-900/30"
             />
           ))}
         </div>

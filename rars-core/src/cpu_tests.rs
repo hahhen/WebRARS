@@ -1,12 +1,11 @@
 use super::*;
 use crate::assembler::assemble;
-use crate::encoders::*;
 
 fn run_cpu_test_steps(source: &str, steps: usize, final_registers: &[(usize, u32)]) {
-    let u32_code = assemble(source).expect("Failed to assemble test source");
+    let program = assemble(source).expect("Failed to assemble test source");
 
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
 
     for _ in 0..steps {
         cpu.step();
@@ -24,28 +23,17 @@ fn run_cpu_test_steps(source: &str, steps: usize, final_registers: &[(usize, u32
 }
 
 fn run_cpu_test(source: &str, final_registers: &[(usize, u32)]) {
-    let u32_code = assemble(source).unwrap();
-    run_cpu_test_steps(source, u32_code.len(), final_registers);
-}
-
-fn run_raw_test(u32_code: &[u32], steps: usize, final_registers: &[(usize, u32)]) {
-    let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
-    for _ in 0..steps {
-        cpu.step();
-    }
-    for &(reg, val) in final_registers {
-        assert_eq!(cpu.get_register(reg), val, "Register x{} mismatch.", reg);
-    }
+    let program = assemble(source).unwrap();
+    run_cpu_test_steps(source, program.code().len(), final_registers);
 }
 
 fn run_memory_test(source: &str, final_registers: &[(usize, u32)], final_memory: &[(usize, u8)]) {
-    let u32_code = assemble(source).expect("Failed to assemble test source");
+    let program = assemble(source).expect("Failed to assemble test source");
 
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
 
-    for _ in 0..u32_code.len() {
+    for _ in 0..program.code().len() {
         cpu.step();
     }
 
@@ -76,11 +64,11 @@ fn test_jal() {
     // jal x1, 8 (jump forward 8 bytes, skipping one instruction)
     run_cpu_test_steps(
         "jal x1, skip\n\
-         addi x2, x0, 1\n\
+         addi x4, x0, 1\n\
          skip:\n\
          addi x3, x0, 1",
         2,
-        &[(1, 4), (2, 0), (3, 1)], // x2 remains 0 because the first addi is skipped
+        &[(1, 4), (4, 0), (3, 1)], // x4 remains 0 because the first addi is skipped
     );
 }
 
@@ -183,25 +171,123 @@ fn test_ble() {
 }
 
 #[test]
-fn test_bltu() {
-    let mut code = assemble("addi x1, x0, 5\naddi x2, x0, -1").unwrap();
-    // bltu x1, x2, 8 (opcode 0x63, funct3 0x6)
-    code.push(encode_b_type(0x63, 0x6, 1, 2, 8));
-    let mut tail = assemble("addi x3, x0, 1\naddi x4, x0, 1").unwrap();
-    code.append(&mut tail);
+fn test_bgt() {
+    // 5 > 2 should branch
+    run_cpu_test_steps(
+        "addi x1, x0, 5\n\
+         addi x2, x0, 2\n\
+         bgt x1, x2, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 0), (4, 1)],
+    );
 
-    run_raw_test(&code, 4, &[(3, 0), (4, 1)]);
+    // 2 > 5 should NOT branch
+    run_cpu_test_steps(
+        "addi x1, x0, 2\n\
+         addi x2, x0, 5\n\
+         bgt x1, x2, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        5,
+        &[(3, 1), (4, 1)],
+    );
+}
+
+#[test]
+fn test_bgtu() {
+    // 5 > 2 unsigned should branch
+    run_cpu_test_steps(
+        "addi x1, x0, 5\n\
+         addi x2, x0, 2\n\
+         bgtu x1, x2, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 0), (4, 1)],
+    );
+}
+
+#[test]
+fn test_bltu() {
+    run_cpu_test_steps(
+        "addi x1, x0, 5\n\
+         addi x2, x0, -1\n\
+         bltu x1, x2, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 0), (4, 1)],
+    );
 }
 
 #[test]
 fn test_bgeu() {
-    let mut code = assemble("addi x1, x0, -1\naddi x2, x0, 5").unwrap();
-    // bgeu x1, x2, 8 (opcode 0x63, funct3 0x7)
-    code.push(encode_b_type(0x63, 0x7, 1, 2, 8));
-    let mut tail = assemble("addi x3, x0, 1\naddi x4, x0, 1").unwrap();
-    code.append(&mut tail);
+    run_cpu_test_steps(
+        "addi x1, x0, -1\n\
+         addi x2, x0, 5\n\
+         bgeu x1, x2, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 0), (4, 1)],
+    );
+}
 
-    run_raw_test(&code, 4, &[(3, 0), (4, 1)]);
+#[test]
+fn test_bnez() {
+    // x1 != 0 should branch
+    run_cpu_test_steps(
+        "addi x1, x0, 5\n\
+         bnez x1, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        3,
+        &[(3, 0), (4, 1)],
+    );
+
+    // x1 == 0 should NOT branch
+    run_cpu_test_steps(
+        "addi x1, x0, 0\n\
+         bnez x1, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 1), (4, 1)],
+    );
+}
+
+#[test]
+fn test_beqz() {
+    // x1 == 0 should branch
+    run_cpu_test_steps(
+        "addi x1, x0, 0\n\
+         beqz x1, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        3,
+        &[(3, 0), (4, 1)],
+    );
+
+    // x1 != 0 should NOT branch
+    run_cpu_test_steps(
+        "addi x1, x0, 5\n\
+         beqz x1, skip\n\
+         addi x3, x0, 1\n\
+         skip:\n\
+         addi x4, x0, 1",
+        4,
+        &[(3, 1), (4, 1)],
+    );
 }
 
 // 4. Memory Loads & Stores
@@ -216,10 +302,13 @@ fn test_store_load_byte() {
         &[(0x100, 0xFB)],
     );
 
-    // lbu x4, 0(x1)
-    let mut code = assemble("addi x1, x0, 0x100\naddi x2, x0, -5\nsb x2, 0(x1)").unwrap();
-    code.push(encode_i_type(0x03, 4, 0x4, 1, 0)); // lbu x4, 0(x1)
-    run_raw_test(&code, 4, &[(4, 0xFB)]);
+    run_cpu_test(
+        "addi x1, x0, 0x100\n\
+         addi x2, x0, -5\n\
+         sb x2, 0(x1)\n\
+         lbu x4, 0(x1)",
+        &[(4, 0xFB)],
+    );
 }
 
 #[test]
@@ -234,10 +323,13 @@ fn test_store_load_halfword() {
         &[(0x100, 0x45), (0x101, 0x23)],
     );
 
-    // lhu x4, 0(x1)
-    let mut code = assemble("addi x1, x0, 0x100\naddi x2, x0, -1\nsh x2, 0(x1)").unwrap(); // x2 = -1 (0xFFFFFFFF)
-    code.push(encode_i_type(0x03, 4, 0x5, 1, 0)); // lhu x4, 0(x1)
-    run_raw_test(&code, 4, &[(4, 0xFFFF)]);
+    run_cpu_test(
+        "addi x1, x0, 0x100\n\
+         addi x2, x0, -1\n\
+         sh x2, 0(x1)\n\
+         lhu x4, 0(x1)",
+        &[(4, 0xFFFF)],
+    );
 }
 
 #[test]
@@ -322,56 +414,71 @@ fn test_xor_or_and() {
 // 7. M-Extension (Multiplication/Division)
 #[test]
 fn test_mul() {
-    let mut code = assemble("addi x1, x0, 5\naddi x2, x0, 3").unwrap();
-    code.push(encode_r_type(0x33, 3, 0x0, 1, 2, 0x01)); // mul x3, x1, x2
-    run_raw_test(&code, 3, &[(3, 15)]);
+    run_cpu_test(
+        "addi x1, x0, 5\n\
+         addi x2, x0, 3\n\
+         mul x3, x1, x2",
+        &[(3, 15)],
+    );
 
-    let mut code2 = assemble("addi x1, x0, -5\naddi x2, x0, 3").unwrap();
-    code2.push(encode_r_type(0x33, 3, 0x0, 1, 2, 0x01)); // mul x3, x1, x2
-    run_raw_test(&code2, 3, &[(3, 0xFFFFFFF1)]); // -15
+    run_cpu_test(
+        "addi x1, x0, -5\n\
+         addi x2, x0, 3\n\
+         mul x3, x1, x2",
+        &[(3, 0xFFFFFFF1)], // -15
+    );
 }
 
 #[test]
 fn test_mulh() {
     // 0x7FFFFFFF * 0x7FFFFFFF = 0x3FFFFFFF 00000001 -> upper half is 0x3FFFFFFF
-    let mut code = assemble("lui x1, 0x80000\naddi x1, x1, -1").unwrap();
-    code.push(encode_r_type(0x33, 3, 0x1, 1, 1, 0x01)); // mulh x3, x1, x1
-    run_raw_test(&code, 3, &[(3, 0x3FFFFFFF)]);
+    run_cpu_test(
+        "lui x1, 0x80000\n\
+         addi x1, x1, -1\n\
+         mulh x3, x1, x1",
+        &[(3, 0x3FFFFFFF)],
+    );
 }
 
 #[test]
 fn test_mulhsu_mulhu() {
-    // x1 = -1 (0xFFFFFFFF), x2 = 2
-    let mut code = assemble("addi x1, x0, -1\naddi x2, x0, 2").unwrap();
-
-    // mulhsu x3, x1, x2 -> (-1) * 2 = -2. Upper 32 bits of -2 as 64-bit is 0xFFFFFFFF
-    code.push(encode_r_type(0x33, 3, 0x2, 1, 2, 0x01));
-
-    // mulhu x4, x1, x2 -> 0xFFFFFFFF * 2 = 0x1FFFFFFFE. Upper 32 bits is 0x1.
-    code.push(encode_r_type(0x33, 4, 0x3, 1, 2, 0x01));
-
-    run_raw_test(&code, 4, &[(3, 0xFFFFFFFF), (4, 1)]);
+    run_cpu_test(
+        "addi x1, x0, -1\n\
+         addi x2, x0, 2\n\
+         mulhsu x3, x1, x2\n\
+         mulhu x4, x1, x2",
+        &[(3, 0xFFFFFFFF), (4, 1)],
+    );
 }
 
 #[test]
 fn test_div_rem() {
-    let mut code = assemble("addi x1, x0, 17\naddi x2, x0, 5").unwrap();
-    code.push(encode_r_type(0x33, 3, 0x4, 1, 2, 0x01)); // div x3, x1, x2
-    code.push(encode_r_type(0x33, 4, 0x6, 1, 2, 0x01)); // rem x4, x1, x2
-    run_raw_test(&code, 4, &[(3, 3), (4, 2)]);
+    run_cpu_test(
+        "addi x1, x0, 17\n\
+         addi x2, x0, 5\n\
+         div x3, x1, x2\n\
+         rem x4, x1, x2",
+        &[(3, 3), (4, 2)],
+    );
 
-    let mut code2 = assemble("addi x1, x0, -17\naddi x2, x0, 5").unwrap();
-    code2.push(encode_r_type(0x33, 3, 0x4, 1, 2, 0x01)); // div x3, x1, x2
-    code2.push(encode_r_type(0x33, 4, 0x6, 1, 2, 0x01)); // rem x4, x1, x2
-    run_raw_test(&code2, 4, &[(3, 0xFFFFFFFD), (4, 0xFFFFFFFE)]); // -3, -2
+    run_cpu_test(
+        "addi x1, x0, -17\n\
+         addi x2, x0, 5\n\
+         div x3, x1, x2\n\
+         rem x4, x1, x2",
+        &[(3, 0xFFFFFFFD), (4, 0xFFFFFFFE)], // -3, -2
+    );
 }
 
 #[test]
 fn test_divu_remu() {
-    let mut code = assemble("addi x1, x0, 17\naddi x2, x0, 5").unwrap();
-    code.push(encode_r_type(0x33, 3, 0x5, 1, 2, 0x01)); // divu x3, x1, x2
-    code.push(encode_r_type(0x33, 4, 0x7, 1, 2, 0x01)); // remu x4, x1, x2
-    run_raw_test(&code, 4, &[(3, 3), (4, 2)]);
+    run_cpu_test(
+        "addi x1, x0, 17\n\
+         addi x2, x0, 5\n\
+         divu x3, x1, x2\n\
+         remu x4, x1, x2",
+        &[(3, 3), (4, 2)],
+    );
 }
 
 // 8. System Instructions
@@ -384,9 +491,9 @@ fn test_ecall() {
     );
 
     // Exit (syscall 10)
-    let u32_code = assemble("addi x17, x0, 10\necall").unwrap();
+    let program = assemble("addi x17, x0, 10\necall").unwrap();
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
     cpu.step();
     cpu.step();
     assert_eq!(cpu.is_halted, true);
@@ -395,9 +502,9 @@ fn test_ecall() {
 #[test]
 fn test_ecall_io_state() {
     // Read Integer (syscall 5) sets input_mode to Integer
-    let u32_code = assemble("addi x17, x0, 5\necall").unwrap();
+    let program = assemble("addi x17, x0, 5\necall").unwrap();
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
     cpu.step();
     cpu.step();
     assert_eq!(cpu.input_mode, InputMode::Integer);
@@ -412,9 +519,9 @@ fn test_ecall_io_state() {
 fn test_sbrk() {
     // sbrk (syscall 9) allocates memory. a0 (x10) contains size, returns old heap ptr in a0
     // Initial heap pointer is 0x20000 (128KB). Let's request 16 bytes.
-    let u32_code = assemble("addi x17, x0, 9\naddi x10, x0, 16\necall").unwrap();
+    let program = assemble("addi x17, x0, 9\naddi x10, x0, 16\necall").unwrap();
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
     cpu.step();
     cpu.step();
     cpu.step();
@@ -433,9 +540,9 @@ fn test_sbrk() {
 
 #[test]
 fn test_ebreak() {
-    let u32_code = assemble("ebreak").unwrap();
+    let program = assemble("ebreak").unwrap();
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
     cpu.step();
     assert_eq!(cpu.is_halted, true);
 }
@@ -444,15 +551,15 @@ fn test_ebreak() {
 fn test_jal_syntax() {
     let source = "
         jal target
-        jal t0, target2
-    target:
         nop
+    target:
+        jal t0, target2
     target2:
         nop
     ";
-    let u32_code = assemble(source).unwrap();
+    let program = assemble(source).unwrap();
     let mut cpu = RiscvCpu::new();
-    cpu.load_program(&u32_code);
+    cpu.load_program(&program);
 
     // Step 1: jal target -> jumps to PC=8, sets ra (x1) = 4
     cpu.step();
@@ -464,3 +571,180 @@ fn test_jal_syntax() {
     assert_eq!(cpu.get_register(5), 12);
     assert_eq!(cpu.get_pc(), 12);
 }
+
+#[test]
+fn test_li_large_immediate() {
+    run_cpu_test(
+        "li x1, 4096\n\
+         li x2, 1000000\n\
+         li x3, 0x12345678\n\
+         li x4, -1000000",
+        &[
+            (1, 4096),
+            (2, 1000000),
+            (3, 0x12345678),
+            (4, (-1000000i32) as u32),
+        ],
+    );
+}
+
+#[test]
+fn test_space_and_align() {
+    let source = "
+    .data
+        hdr: .string \"hi\"
+        .align 2
+        buf: .space 16
+    .text
+        la x1, buf
+    ";
+    let program = assemble(source).unwrap();
+    let mut cpu = RiscvCpu::new();
+    cpu.load_program(&program);
+    cpu.step(); // lui
+    cpu.step(); // addi
+    assert_eq!(cpu.get_register(1) % 4, 0, "buf should be 4-byte aligned");
+}
+
+#[test]
+fn test_user_stress_suite() {
+    let source = r#"
+.data
+    hdr_msg:   .string "========================================\n  STARTING WEB RARS STRESS TEST SUITE\n========================================\n\n"
+    math_msg:  .string "[1/3] Running CPU Math & Logic Loop (100 iterations)... "
+    mem_msg:   .string "[2/3] Running Memory Read/Write & Unaligned Stress... "
+    rec_msg:   .string "[3/3] Running Deep Stack Recursion (Fibonacci 10)... "
+    pass_msg:  .string "DONE!\n"
+    res_msg:   .string "  --> Result: "
+    nl:        .string "\n"
+
+    .align 2
+    mem_buffer: .space 1024
+
+.text
+.globl main
+
+main:
+    la a0, hdr_msg
+    li a7, 4
+    ecall
+
+    la a0, math_msg
+    li a7, 4
+    ecall
+
+    li t0, 100     # Counter
+    li t1, 0x12345678
+
+math_loop:
+    add   t1, t1, t0
+    xori  t1, t1, -1
+    slli  t2, t1, 3
+    srli  t2, t2, 1
+    sub   t1, t1, t2
+    mul   t1, t1, t0
+    
+    addi  t0, t0, -1
+    bnez  t0, math_loop
+
+    la a0, pass_msg
+    li a7, 4
+    ecall
+
+    la a0, mem_msg
+    li a7, 4
+    ecall
+
+    la s0, mem_buffer
+    li s1, 256        # 256 words = 1024 bytes
+
+    mv t0, s0
+    mv t1, zero
+mem_write:
+    sw    t1, 0(t0)
+    addi  t0, t0, 4
+    addi  t1, t1, 1
+    blt   t1, s1, mem_write
+
+    mv t0, s0
+    li t1, 1024
+    li t2, 0            # Running checksum
+mem_read:
+    lbu   t3, 0(t0)
+    add   t2, t2, t3
+    addi  t0, t0, 1
+    addi  t1, t1, -1
+    bnez  t1, mem_read
+
+    la a0, pass_msg
+    li a7, 4
+    ecall
+
+    la a0, rec_msg
+    li a7, 4
+    ecall
+
+    li a0, 10          # Fib(10) = 55
+    jal ra, fibonacci
+    mv s2, a0          # Store result in s2
+
+    la a0, pass_msg
+    li a7, 4
+    ecall
+
+    la a0, res_msg
+    li a7, 4
+    ecall
+
+    mv a0, s2          # Load result to print integer
+    li a7, 1           # Syscall: PrintInt
+    ecall
+
+    la a0, nl
+    li a7, 4
+    ecall
+
+    li a7, 10          # Syscall: Exit
+    ecall
+
+fibonacci:
+    li t0, 1
+    ble a0, t0, fib_base
+
+    addi sp, sp, -16
+    sw   ra, 12(sp)
+    sw   s0, 8(sp)
+    sw   s1, 4(sp)
+
+    mv   s0, a0
+
+    addi a0, s0, -1
+    jal  ra, fibonacci
+    mv   s1, a0
+
+    addi a0, s0, -2
+    jal  ra, fibonacci
+    
+    add  a0, a0, s1
+
+    lw   s1, 4(sp)
+    lw   s0, 8(sp)
+    lw   ra, 12(sp)
+    addi sp, sp, 16
+    ret
+
+fib_base:
+    ret
+"#;
+    let program = assemble(source).unwrap();
+    let mut cpu = RiscvCpu::new();
+    cpu.load_program(&program);
+    let mut steps = 0;
+    while !cpu.is_halted && steps < 1_000_000 {
+        cpu.step();
+        steps += 1;
+    }
+    assert_eq!(cpu.is_halted, true, "Program should finish executing");
+    assert_eq!(cpu.get_register(18), 55, "Fib(10) should be 55");
+}
+

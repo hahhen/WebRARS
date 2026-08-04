@@ -5,20 +5,25 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 
 export default function MainLayout() {
     return (
-        <div className="flex flex-1 overflow-hidden">
-            <ResizablePanelGroup orientation="horizontal" className="flex-1">
-                <ResizablePanel defaultSize={"15%"} className="flex">
-                    <LeftPane />
-                </ResizablePanel>
-                <ResizableHandle />
-                <ResizablePanel defaultSize={"65%"} className="flex">
-                    <MiddlePane />
-                </ResizablePanel>
-                <ResizableHandle />
-                <ResizablePanel defaultSize={"20%"} className="flex">
-                    <RightPane />
-                </ResizablePanel>
-            </ResizablePanelGroup>
-        </div>
+        <>
+            <div className="hidden md:flex flex-1 overflow-hidden">
+                <ResizablePanelGroup orientation="horizontal" className="flex-1">
+                    <ResizablePanel defaultSize={"15%"} className="flex">
+                        <LeftPane />
+                    </ResizablePanel>
+                    <ResizableHandle />
+                    <ResizablePanel defaultSize={"65%"} className="flex">
+                        <MiddlePane />
+                    </ResizablePanel>
+                    <ResizableHandle />
+                    <ResizablePanel defaultSize={"20%"} className="flex">
+                        <RightPane />
+                    </ResizablePanel>
+                </ResizablePanelGroup>
+            </div>
+            <div className="flex md:hidden flex-col h-full w-full">
+                <MiddlePane />
+            </div>
+        </>
     )
 }

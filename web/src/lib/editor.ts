@@ -1,4 +1,4 @@
-import {type Monaco} from '@monaco-editor/react';
+import { type Monaco } from '@monaco-editor/react';
 
 const riscvDocs: Record<string, string> = {
     // ==========================================
@@ -71,6 +71,8 @@ const riscvDocs: Record<string, string> = {
     'ret': '**Return**\n\n`ret`\n\nReturns from a function. Expands to `jalr x0, 0(x1)`.',
     'jr': '**Jump Register**\n\n`jr rs`\n\nUnconditional jump to target address in `rs`. Expands to `jalr x0, 0(rs)`.',
     'ble': '**Branch if Less Than or Equal**\n\n`ble rs1, rs2, label`\n\nBranches to `label` if `rs1 <= rs2` (signed). Expands to `bge rs2, rs1, label`.',
+    'bgt': '**Branch if Greater Than**\n\n`bgt rs1, rs2, label`\n\nBranches to `label` if `rs1 > rs2` (signed). Expands to `blt rs2, rs1, label`.',
+    'bgtu': '**Branch if Greater Than Unsigned**\n\n`bgtu rs1, rs2, label`\n\nBranches to `label` if `rs1 > rs2` (unsigned). Expands to `bltu rs2, rs1, label`.',
     'beqz': '**Branch if Zero**\n\n`beqz rs, label`\n\nExpands to `beq rs, x0, label`.',
     'bnez': '**Branch if Not Zero**\n\n`bnez rs, label`\n\nExpands to `bne rs, x0, label`.',
 
@@ -125,123 +127,129 @@ for (let i = 0; i < 32; i++) {
     else riscvDocs[regName] = `**Register ${regName}**\n\nGeneral purpose integer register.`;
 }
 
+let isRiscvInitialized = false;
+
 export const handleEditorWillMount = (monaco: Monaco) => {
-        // 1. Register a new language
+    if (isRiscvInitialized) return;
+    isRiscvInitialized = true;
+
+    if (!monaco.languages.getLanguages().some((lang: any) => lang.id === 'riscv')) {
         monaco.languages.register({ id: 'riscv' });
+    }
 
-        // 2. Define the syntax highlighting rules (Monarch)
-        monaco.languages.setMonarchTokensProvider('riscv', {
-            // RISC-V Instructions (Base I + common pseudo-instructions)
-            keywords: [
-                'add', 'addi', 'sub', 'lui', 'auipc',
-                'sll', 'slli', 'srl', 'srli', 'sra', 'srai',
-                'and', 'andi', 'or', 'ori', 'xor', 'xori',
-                'slt', 'slti', 'sltu', 'sltiu',
-                'jal', 'jalr', 'beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu',
-                'lb', 'lh', 'lw', 'lbu', 'lhu', 'sb', 'sh', 'sw',
-                'ecall', 'ebreak', 
-                // Pseudo-instructions
-                'li', 'mv', 'ret', 'j', 'nop', 'la', 'call', 'jr', 'ble'
+    // 2. Define the syntax highlighting rules (Monarch)
+    monaco.languages.setMonarchTokensProvider('riscv', {
+        // RISC-V Instructions (Base I + common pseudo-instructions)
+        keywords: [
+            'add', 'addi', 'sub', 'lui', 'auipc',
+            'sll', 'slli', 'srl', 'srli', 'sra', 'srai',
+            'and', 'andi', 'or', 'ori', 'xor', 'xori',
+            'slt', 'slti', 'sltu', 'sltiu',
+            'jal', 'jalr', 'beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu',
+            'lb', 'lh', 'lw', 'lbu', 'lhu', 'sb', 'sh', 'sw',
+            'ecall', 'ebreak',
+            // Pseudo-instructions
+            'li', 'mv', 'ret', 'j', 'nop', 'la', 'call', 'jr', 'ble', 'bgt', 'bgtu'
+        ],
+        // RISC-V Registers (ABI names and x0-x31)
+        registers: [
+            'zero', 'ra', 'sp', 'gp', 'tp',
+            't0', 't1', 't2', 't3', 't4', 't5', 't6',
+            's0', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11',
+            'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
+            ...Array.from({ length: 32 }, (_, i) => `x${i}`)
+        ],
+        // Assembler directives
+        directives: [
+            // Sections
+            '.text', '.data', '.rodata', '.bss', '.section',
+            // Data allocation
+            '.string', '.asciz', '.ascii', '.word', '.dword', '.half', '.byte', '.space', '.zero',
+            // Alignment
+            '.align', '.balign', '.p2align',
+            // Symbols and Scope
+            '.globl', '.global', '.local', '.equ', '.set', '.type', '.size',
+            // Macros and Includes
+            '.macro', '.endm', '.include',
+            // Options
+            '.option', '.file', '.ident'
+        ],
+
+        // The main tokenizer
+        tokenizer: {
+            root: [
+                // Comments (RISC-V uses #)
+                [/#.*$/, 'comment'],
+
+                // Labels (e.g., main:)
+                [/[a-zA-Z_]\w*:/, 'type.identifier'],
+
+                // Directives
+                [/\.\w+/, {
+                    cases: {
+                        '@directives': 'keyword.control',
+                        '@default': 'string' // Unknown directives
+                    }
+                }],
+
+                // Instructions and Registers
+                [/[a-zA-Z_]\w*/, {
+                    cases: {
+                        '@keywords': 'keyword',
+                        '@registers': 'variable.predefined',
+                        '@default': 'identifier'
+                    }
+                }],
+
+                // Numbers (Hex and Decimal)
+                [/0[xX][0-9a-fA-F]+/, 'number.hex'],
+                [/-?\d+/, 'number'],
+
+                // Strings
+                [/"([^"\\]|\\.)*$/, 'string.invalid'],  // non-terminated string
+                [/"/, { token: 'string.quote', bracket: '@open', next: '@string' }],
             ],
-            // RISC-V Registers (ABI names and x0-x31)
-            registers: [
-                'zero', 'ra', 'sp', 'gp', 'tp',
-                't0', 't1', 't2', 't3', 't4', 't5', 't6',
-                's0', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11',
-                'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
-                ...Array.from({ length: 32 }, (_, i) => `x${i}`)
+            string: [
+                [/[^\\"]+/, 'string'],
+                [/\\./, 'string.escape.invalid'],
+                [/"/, { token: 'string.quote', bracket: '@close', next: '@pop' }]
             ],
-            // Assembler directives
-            directives: [
-                // Sections
-                '.text', '.data', '.rodata', '.bss', '.section',
-                // Data allocation
-                '.string', '.asciz', '.ascii', '.word', '.dword', '.half', '.byte', '.space', '.zero',
-                // Alignment
-                '.align', '.balign', '.p2align',
-                // Symbols and Scope
-                '.globl', '.global', '.local', '.equ', '.set', '.type', '.size',
-                // Macros and Includes
-                '.macro', '.endm', '.include',
-                // Options
-                '.option', '.file', '.ident'
-            ],
+        }
+    });
 
-            // The main tokenizer
-            tokenizer: {
-                root: [
-                    // Comments (RISC-V uses #)
-                    [/#.*$/, 'comment'],
+    // 3. Define language configuration (for auto-closing brackets and commenting)
+    monaco.languages.setLanguageConfiguration('riscv', {
+        comments: {
+            lineComment: '#',
+        },
+        brackets: [
+            ['{', '}'],
+            ['[', ']'],
+            ['(', ')']
+        ]
+    });
 
-                    // Labels (e.g., main:)
-                    [/[a-zA-Z_]\w*:/, 'type.identifier'],
+    monaco.languages.registerHoverProvider('riscv', {
+        provideHover: (model: any, position: any) => {
+            // 1. Get the word the mouse is currently hovering over
+            const word = model.getWordAtPosition(position);
+            if (!word) return null;
 
-                    // Directives
-                    [/\.\w+/, {
-                        cases: {
-                            '@directives': 'keyword.control',
-                            '@default': 'string' // Unknown directives
-                        }
-                    }],
+            // 2. Look it up in our dictionary (ignoring case)
+            const explanation = riscvDocs[word.word.toLowerCase()];
 
-                    // Instructions and Registers
-                    [/[a-zA-Z_]\w*/, {
-                        cases: {
-                            '@keywords': 'keyword',
-                            '@registers': 'variable.predefined',
-                            '@default': 'identifier'
-                        }
-                    }],
-
-                    // Numbers (Hex and Decimal)
-                    [/0[xX][0-9a-fA-F]+/, 'number.hex'],
-                    [/-?\d+/, 'number'],
-
-                    // Strings
-                    [/"([^"\\]|\\.)*$/, 'string.invalid'],  // non-terminated string
-                    [/"/, { token: 'string.quote', bracket: '@open', next: '@string' }],
-                ],
-                string: [
-                    [/[^\\"]+/, 'string'],
-                    [/\\./, 'string.escape.invalid'],
-                    [/"/, { token: 'string.quote', bracket: '@close', next: '@pop' }]
-                ],
+            // 3. If found, return a nicely formatted Markdown tooltip
+            if (explanation) {
+                return {
+                    // Highlight the word while hovering
+                    range: new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn),
+                    contents: [
+                        { value: explanation }
+                    ]
+                };
             }
-        });
 
-        // 3. Define language configuration (for auto-closing brackets and commenting)
-        monaco.languages.setLanguageConfiguration('riscv', {
-            comments: {
-                lineComment: '#',
-            },
-            brackets: [
-                ['{', '}'],
-                ['[', ']'],
-                ['(', ')']
-            ]
-        });
-
-        monaco.languages.registerHoverProvider('riscv', {
-            provideHover: (model: any, position: any) => {
-                // 1. Get the word the mouse is currently hovering over
-                const word = model.getWordAtPosition(position);
-                if (!word) return null;
-
-                // 2. Look it up in our dictionary (ignoring case)
-                const explanation = riscvDocs[word.word.toLowerCase()];
-                
-                // 3. If found, return a nicely formatted Markdown tooltip
-                if (explanation) {
-                    return {
-                        // Highlight the word while hovering
-                        range: new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn),
-                        contents: [
-                            { value: explanation }
-                        ]
-                    };
-                }
-                
-                return null; // Return null if we don't have a definition
-            }
-        });
-    };
+            return null; // Return null if we don't have a definition
+        }
+    });
+};
