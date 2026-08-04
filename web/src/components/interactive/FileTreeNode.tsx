@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { ChevronDown, ChevronRight, File, Folder } from "lucide-react";
+import { ChevronDown, ChevronRight, File } from "lucide-react";
 import { useEmulatorStore, type FileNode } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {

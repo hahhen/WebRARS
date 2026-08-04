@@ -2,17 +2,6 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { useEmulatorStore } from "@/lib/store";
 import {
-  File,
-  FolderOpen,
-  Save,
-  SaveAll,
-  Binary,
-  Undo,
-  Redo,
-  Scissors,
-  Copy,
-  ClipboardPaste,
-  FileSearch,
   Wrench,
   Play,
   StepForward,

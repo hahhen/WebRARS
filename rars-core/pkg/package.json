@@ -1,0 +1,15 @@
+{
+  "name": "rars-core",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "rars_core_bg.wasm",
+    "rars_core.js",
+    "rars_core.d.ts"
+  ],
+  "main": "rars_core.js",
+  "types": "rars_core.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

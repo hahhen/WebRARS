@@ -15,7 +15,7 @@ export default function RunSpeedSlider() {
   }
 
   return (
-    <div className="flex flex-col w-72 gap-1 md:flex">
+    <div className="hidden flex-col w-72 gap-1 md:flex">
       <label className="text-xs font-semibold">
         {getLabelText(runSpeed)}
       </label>

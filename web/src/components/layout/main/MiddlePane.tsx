@@ -12,12 +12,7 @@ import TextSegment from "@/components/interactive/TextSegment"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
-  SheetClose,
   SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { ChevronLeft, ChevronRight } from "lucide-react"
