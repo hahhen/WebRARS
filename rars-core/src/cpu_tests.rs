@@ -748,3 +748,231 @@ fib_base:
     assert_eq!(cpu.get_register(18), 55, "Fib(10) should be 55");
 }
 
+#[test]
+fn test_user_provided_code() {
+    let source = r#"
+# ==============================================================================
+# Web RARS Complex Feature Test Suite
+# Tests: Recursion, Memory Access (lw/sw), Stack Frames, Branching, ecall Syscalls
+# ==============================================================================
+
+.data
+    prompt_fib:     .string "--- Task 1: Recursive Fibonacci ---\nFibonacci("
+    prompt_equals:  .string ") = "
+    newline:        .string "\n"
+    
+    prompt_array:   .string "\n--- Task 2: Array In-Place Bubble Sort ---\nOriginal Array: "
+    prompt_sorted:  .string "Sorted Array:   "
+    space:          .string " "
+    
+    # Test Array for Sorting
+    array_len:      .word 8
+    test_array:     .word 64, 34, 25, 12, 22, 11, 90, 5
+
+.text
+.globl main
+
+# ------------------------------------------------------------------------------
+# MAIN ENTRY POINT
+# ------------------------------------------------------------------------------
+main:
+    # --- TASK 1: RUN RECURSIVE FIBONACCI ---
+    # Print Fibonacci Prompt
+    la a0, prompt_fib
+    li a7, 4                # Syscall 4: Print String
+    ecall
+
+    li a0, 10               # Compute Fib(10)
+    li a7, 1                # Syscall 1: Print Int
+    ecall
+
+    la a0, prompt_equals
+    li a7, 4
+    ecall
+
+    li a0, 10               # Argument n = 10
+    jal ra, fibonacci       # Call fibonacci(10)
+
+    # Print Result
+    mv a0, a1               # Return value stored in a1
+    li a7, 1
+    ecall
+
+    la a0, newline
+    li a7, 4
+    ecall
+
+    # --- TASK 2: SORT ARRAY ---
+    # Print Original Array Header
+    la a0, prompt_array
+    li a7, 4
+    ecall
+
+    la a0, test_array
+    lw a1, array_len
+    jal ra, print_array
+
+    # Call Bubble Sort
+    la a0, test_array
+    lw a1, array_len
+    jal ra, bubble_sort
+
+    # Print Sorted Array Header
+    la a0, prompt_sorted
+    li a7, 4
+    ecall
+
+    la a0, test_array
+    lw a1, array_len
+    jal ra, print_array
+
+    # --- EXIT PROGRAM ---
+    li a7, 10               # Syscall 10: Exit
+    ecall
+
+
+# ------------------------------------------------------------------------------
+# FUNCTION: fibonacci(n: a0) -> a1
+# Recursive implementation testing stack preservation
+# ------------------------------------------------------------------------------
+fibonacci:
+    # Prologue: Allocate stack space (16-byte aligned)
+    addi sp, sp, -16
+    sw ra, 12(sp)
+    sw s0, 8(sp)
+    sw s1, 4(sp)
+
+    mv s0, a0               # s0 = n
+
+    # Base Cases: n == 0 or n == 1
+    li t0, 2
+    blt s0, t0, fib_base
+
+    # Recursive Step: fib(n-1) + fib(n-2)
+    addi a0, s0, -1
+    jal ra, fibonacci
+    mv s1, a1               # s1 = fib(n-1)
+
+    addi a0, s0, -2
+    jal ra, fibonacci       # a1 = fib(n-2)
+
+    add a1, s1, a1          # Return fib(n-1) + fib(n-2)
+    j fib_epilogue
+
+fib_base:
+    mv a1, s0               # Return n
+
+fib_epilogue:
+    # Epilogue: Restore stack
+    lw s1, 4(sp)
+    lw s0, 8(sp)
+    lw ra, 12(sp)
+    addi sp, sp, 16
+    ret
+
+
+# ------------------------------------------------------------------------------
+# FUNCTION: bubble_sort(arr: a0, len: a1)
+# Tests nested loops, conditional branching, and pointer loads/stores
+# ------------------------------------------------------------------------------
+bubble_sort:
+    addi t0, zero, 0        # i = 0
+outer_loop:
+    bge t0, a1, sort_done   # Exit when i >= len
+    
+    addi t1, zero, 0        # j = 0
+    sub t2, a1, t0          # limit = len - i - 1
+    addi t2, t2, -1
+
+inner_loop:
+    bge t1, t2, next_outer  # Exit inner loop when j >= limit
+
+    # Calculate memory addresses: arr[j] and arr[j+1]
+    slli t3, t1, 2          # Offset j * 4
+    add t4, a0, t3          # Address of arr[j]
+    
+    lw t5, 0(t4)            # t5 = arr[j]
+    lw t6, 4(t4)            # t6 = arr[j+1]
+
+    # Compare and Swap if arr[j] > arr[j+1]
+    ble t5, t6, no_swap
+    sw t6, 0(t4)            # arr[j] = t6
+    sw t5, 4(t4)            # arr[j+1] = t5
+
+no_swap:
+    addi t1, t1, 1          # j++
+    j inner_loop
+
+next_outer:
+    addi t0, t0, 1          # i++
+    j outer_loop
+
+sort_done:
+    ret
+
+
+# ------------------------------------------------------------------------------
+# HELPER: print_array(arr: a0, len: a1)
+# ------------------------------------------------------------------------------
+print_array:
+    addi sp, sp, -16
+    sw ra, 12(sp)
+    sw s0, 8(sp)
+    sw s1, 4(sp)
+
+    mv s0, a0               # s0 = base pointer
+    mv s1, a1               # s1 = length
+    li t0, 0                # Index counter
+
+print_loop:
+    bge t0, s1, print_end
+
+    # Load element
+    slli t1, t0, 2
+    add t2, s0, t1
+    lw a0, 0(t2)
+    
+    # Save index around syscall
+    addi sp, sp, -4
+    sw t0, 0(sp)
+
+    li a7, 1                # Print element
+    ecall
+
+    la a0, space
+    li a7, 4                # Print space
+    ecall
+
+    lw t0, 0(sp)
+    addi sp, sp, 4
+
+    addi t0, t0, 1
+    j print_loop
+
+print_end:
+    la a0, newline
+    li a7, 4
+    ecall
+
+    lw s1, 4(sp)
+    lw s0, 8(sp)
+    lw ra, 12(sp)
+    addi sp, sp, 16
+    ret
+"#;
+    let res = assemble(source);
+    assert!(res.is_ok(), "Assembly failed");
+    let program = res.unwrap();
+    let mut cpu = RiscvCpu::new();
+    cpu.load_program(&program);
+    let mut steps = 0;
+    while !cpu.is_halted && steps < 50_000 {
+        cpu.step();
+        steps += 1;
+    }
+    println!("Steps executed: {}, PC: {}, Halted: {}", steps, cpu.get_pc(), cpu.is_halted);
+    assert!(
+        cpu.is_halted,
+        "Program should finish executing via exit ecall"
+    );
+}

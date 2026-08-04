@@ -124,14 +124,15 @@ impl<'a> Lexer<'a> {
 
         // i32 parsing
         let val: i32 = if is_hex {
-            // Strip the "0x" before parsing as hex
-            let clean_hex = if num_str.starts_with('-') {
-                format!("-{}", &num_str[3..]) // handle -0x
+            if num_str.starts_with('-') {
+                let clean_hex = format!("-{}", &num_str[3..]);
+                i32::from_str_radix(&clean_hex, 16)
+                    .unwrap_or_else(|_| panic!("Invalid hex number: {}", num_str))
             } else {
-                num_str[2..].to_string()
-            };
-            i32::from_str_radix(&clean_hex, 16)
-                .unwrap_or_else(|_| panic!("Invalid hex number: {}", num_str))
+                u32::from_str_radix(&num_str[2..], 16)
+                    .map(|v| v as i32)
+                    .unwrap_or_else(|_| panic!("Invalid hex number: {}", num_str))
+            }
         } else {
             num_str
                 .parse::<i32>()

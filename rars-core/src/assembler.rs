@@ -124,6 +124,63 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                         }
                     }
                 }
+                ".byte" => {
+                    loop {
+                        let mut lookahead = tokens_iter.clone();
+                        if let Some(Token::Immediate(val)) = lookahead.next() {
+                            tokens_iter.next();
+                            if current_section == Section::Data {
+                                data_address += 1;
+                                data_bytes.push(*val as u8);
+                            }
+                            if let Some(Token::Comma) = tokens_iter.clone().next() {
+                                tokens_iter.next();
+                            } else {
+                                break;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                ".half" | ".short" => {
+                    loop {
+                        let mut lookahead = tokens_iter.clone();
+                        if let Some(Token::Immediate(val)) = lookahead.next() {
+                            tokens_iter.next();
+                            if current_section == Section::Data {
+                                data_address += 2;
+                                data_bytes.extend_from_slice(&(*val as u16).to_le_bytes());
+                            }
+                            if let Some(Token::Comma) = tokens_iter.clone().next() {
+                                tokens_iter.next();
+                            } else {
+                                break;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                ".word" => {
+                    loop {
+                        let mut lookahead = tokens_iter.clone();
+                        if let Some(Token::Immediate(val)) = lookahead.next() {
+                            tokens_iter.next();
+                            if current_section == Section::Data {
+                                data_address += 4;
+                                data_bytes.extend_from_slice(&(*val as u32).to_le_bytes());
+                            }
+                            if let Some(Token::Comma) = tokens_iter.clone().next() {
+                                tokens_iter.next();
+                            } else {
+                                break;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                }
                 ".globl" | ".global" => {
                     tokens_iter.next();
                 }
@@ -133,6 +190,28 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                 if current_section == Section::Text {
                     if inst == "la" {
                         text_address += 4;
+                    } else if inst == "lb" || inst == "lh" || inst == "lw" || inst == "lbu" || inst == "lhu" {
+                        let mut lookahead = tokens_iter.clone();
+                        if let Some(Token::Register(_)) = lookahead.next() {
+                            if let Some(Token::Comma) = lookahead.next() {
+                                if let Some(Token::LabelRef(_)) = lookahead.next() {
+                                    if !matches!(lookahead.next(), Some(Token::OpenParen)) {
+                                        text_address += 4;
+                                    }
+                                }
+                            }
+                        }
+                    } else if inst == "sb" || inst == "sh" || inst == "sw" {
+                        let mut lookahead = tokens_iter.clone();
+                        if let Some(Token::Register(_)) = lookahead.next() {
+                            if let Some(Token::Comma) = lookahead.next() {
+                                if let Some(Token::LabelRef(_)) = lookahead.next() {
+                                    if let Some(Token::Comma) = lookahead.next() {
+                                        text_address += 4;
+                                    }
+                                }
+                            }
+                        }
                     } else if inst == "li" {
                         let mut lookahead = tokens_iter.clone();
                         if let Some(Token::Register(_)) = lookahead.next() {
@@ -241,68 +320,240 @@ pub fn assemble(source: &str) -> Result<AssembledProgram, String> {
                 }
 
                 // I-Type Instructions (Loads & JALR)
-                // mnemonic rd, imm(rs1)
                 "lb" | "lh" | "lw" | "lbu" | "lhu" | "jalr" => {
                     let rd = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
-                    let imm = get_immediate_value(tokens_iter.next().unwrap());
-                    tokens_iter.next(); // Skip OpenParen '('
-                    let rs1 = get_register_number(tokens_iter.next().unwrap());
-                    tokens_iter.next(); // Skip CloseParen ')'
 
-                    if instruction == "jalr" {
-                        let encoded = encode_i_type(0b1100111, rd, 0b000, rs1, imm);
-                        machine_code.push(InstructionCode {
-                            breakpoint: false,
-                            address: pc,
-                            instruction: encoded,
-                            basic_hex: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
-                            basic_dec: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
-                        });
-                    } else {
-                        let funct3 = match instruction.as_str() {
-                            "lb" => 0b000,
-                            "lh" => 0b001,
-                            "lw" => 0b010,
-                            "lbu" => 0b100,
-                            "lhu" => 0b101,
-                            _ => unreachable!(),
-                        };
-                        let encoded = encode_i_type(0b0000011, rd, funct3, rs1, imm);
-                        machine_code.push(InstructionCode {
-                            breakpoint: false,
-                            address: pc,
-                            instruction: encoded,
-                            basic_hex: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
-                            basic_dec: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
-                        });
+                    let next_token = tokens_iter.next().unwrap();
+                    match next_token {
+                        Token::LabelRef(label_name) => {
+                            let mut lookahead = tokens_iter.clone();
+                            if let Some(Token::OpenParen) = lookahead.next() {
+                                // Variant: lw rd, label(rs1)
+                                tokens_iter.next(); // Skip OpenParen
+                                let rs1 = get_register_number(tokens_iter.next().unwrap());
+                                tokens_iter.next(); // Skip CloseParen
+                                let imm = *symbol_table
+                                    .get(label_name)
+                                    .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                                let funct3 = match instruction.as_str() {
+                                    "lb" => 0b000,
+                                    "lh" => 0b001,
+                                    "lw" => 0b010,
+                                    "lbu" => 0b100,
+                                    "lhu" => 0b101,
+                                    "jalr" => 0b000,
+                                    _ => unreachable!(),
+                                };
+                                let opcode = if instruction == "jalr" { 0b1100111 } else { 0b0000011 };
+                                let encoded = encode_i_type(opcode, rd, funct3, rs1, imm);
+                                machine_code.push(InstructionCode {
+                                    breakpoint: false,
+                                    address: pc,
+                                    instruction: encoded,
+                                    basic_hex: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
+                                    basic_dec: format!("{} x{}, {}(x{})", instruction, rd, imm, rs1),
+                                });
+                            } else {
+                                // Pseudo-instruction: lw rd, label
+                                // Expands to: lui rd, hi ; lw rd, lo(rd)
+                                let target_addr = *symbol_table
+                                    .get(label_name)
+                                    .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                                let lo = (target_addr as i32) & 0xFFF;
+                                let hi = ((target_addr as i32 + 0x800) as u32) >> 12;
+
+                                let inst_lui = encode_u_type(0b0110111, rd, hi);
+                                machine_code.push(InstructionCode {
+                                    breakpoint: false,
+                                    address: pc,
+                                    instruction: inst_lui,
+                                    basic_hex: format!("lui x{}, {:#x}", rd, hi),
+                                    basic_dec: format!("lui x{}, {}", rd, hi),
+                                });
+                                pc += 4;
+
+                                let funct3 = match instruction.as_str() {
+                                    "lb" => 0b000,
+                                    "lh" => 0b001,
+                                    "lw" => 0b010,
+                                    "lbu" => 0b100,
+                                    "lhu" => 0b101,
+                                    _ => unreachable!(),
+                                };
+                                let inst_load = encode_i_type(0b0000011, rd, funct3, rd, lo as u32);
+                                machine_code.push(InstructionCode {
+                                    breakpoint: false,
+                                    address: pc,
+                                    instruction: inst_load,
+                                    basic_hex: format!("{} x{}, {:#x}(x{})", instruction, rd, lo, rd),
+                                    basic_dec: format!("{} x{}, {}(x{})", instruction, rd, lo, rd),
+                                });
+                            }
+                        }
+                        Token::OpenParen => {
+                            // Variant: lw rd, (rs1) -> imm = 0
+                            let rs1 = get_register_number(tokens_iter.next().unwrap());
+                            tokens_iter.next(); // Skip CloseParen
+                            let funct3 = match instruction.as_str() {
+                                "lb" => 0b000,
+                                "lh" => 0b001,
+                                "lw" => 0b010,
+                                "lbu" => 0b100,
+                                "lhu" => 0b101,
+                                "jalr" => 0b000,
+                                _ => unreachable!(),
+                            };
+                            let opcode = if instruction == "jalr" { 0b1100111 } else { 0b0000011 };
+                            let encoded = encode_i_type(opcode, rd, funct3, rs1, 0);
+                            machine_code.push(InstructionCode {
+                                breakpoint: false,
+                                address: pc,
+                                instruction: encoded,
+                                basic_hex: format!("{} x{}, 0(x{})", instruction, rd, rs1),
+                                basic_dec: format!("{} x{}, 0(x{})", instruction, rd, rs1),
+                            });
+                        }
+                        Token::Immediate(val) => {
+                            // Standard variant: lw rd, imm(rs1)
+                            tokens_iter.next(); // Skip OpenParen
+                            let rs1 = get_register_number(tokens_iter.next().unwrap());
+                            tokens_iter.next(); // Skip CloseParen
+                            let imm = *val as u32;
+                            let funct3 = match instruction.as_str() {
+                                "lb" => 0b000,
+                                "lh" => 0b001,
+                                "lw" => 0b010,
+                                "lbu" => 0b100,
+                                "lhu" => 0b101,
+                                "jalr" => 0b000,
+                                _ => unreachable!(),
+                            };
+                            let opcode = if instruction == "jalr" { 0b1100111 } else { 0b0000011 };
+                            let encoded = encode_i_type(opcode, rd, funct3, rs1, imm);
+                            machine_code.push(InstructionCode {
+                                breakpoint: false,
+                                address: pc,
+                                instruction: encoded,
+                                basic_hex: format!("{} x{}, {}(x{})", instruction, rd, val, rs1),
+                                basic_dec: format!("{} x{}, {}(x{})", instruction, rd, val, rs1),
+                            });
+                        }
+                        _ => panic!("Unexpected token in load instruction: {:?}", next_token),
                     }
                 }
 
                 // S-Type Instructions
-                // mnemonic rs2, imm(rs1)
                 "sb" | "sh" | "sw" => {
                     let rs2 = get_register_number(tokens_iter.next().unwrap());
                     tokens_iter.next(); // Skip comma
-                    let imm = get_immediate_value(tokens_iter.next().unwrap());
-                    tokens_iter.next(); // Skip OpenParen '('
-                    let rs1 = get_register_number(tokens_iter.next().unwrap());
-                    tokens_iter.next(); // Skip CloseParen ')'
 
-                    let funct3 = match instruction.as_str() {
-                        "sb" => 0b000,
-                        "sh" => 0b001,
-                        "sw" => 0b010,
-                        _ => unreachable!(),
-                    };
-                    let encoded = encode_s_type(0b0100011, funct3, rs1, rs2, imm);
-                    machine_code.push(InstructionCode {
-                        breakpoint: false,
-                        address: pc,
-                        instruction: encoded,
-                        basic_hex: format!("{} x{}, {}(x{})", instruction, rs2, imm, rs1),
-                        basic_dec: format!("{} x{}, {}(x{})", instruction, rs2, imm, rs1),
-                    });
+                    let next_token = tokens_iter.next().unwrap();
+                    match next_token {
+                        Token::LabelRef(label_name) => {
+                            let mut lookahead = tokens_iter.clone();
+                            if let Some(Token::OpenParen) = lookahead.next() {
+                                // Variant: sw rs2, label(rs1)
+                                tokens_iter.next(); // Skip OpenParen
+                                let rs1 = get_register_number(tokens_iter.next().unwrap());
+                                tokens_iter.next(); // Skip CloseParen
+                                let imm = *symbol_table
+                                    .get(label_name)
+                                    .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                                let funct3 = match instruction.as_str() {
+                                    "sb" => 0b000,
+                                    "sh" => 0b001,
+                                    "sw" => 0b010,
+                                    _ => unreachable!(),
+                                };
+                                let encoded = encode_s_type(0b0100011, funct3, rs1, rs2, imm);
+                                machine_code.push(InstructionCode {
+                                    breakpoint: false,
+                                    address: pc,
+                                    instruction: encoded,
+                                    basic_hex: format!("{} x{}, {}(x{})", instruction, rs2, imm, rs1),
+                                    basic_dec: format!("{} x{}, {}(x{})", instruction, rs2, imm, rs1),
+                                });
+                            } else if let Some(Token::Comma) = lookahead.next() {
+                                // Pseudo-instruction: sw rs2, label, rt
+                                tokens_iter.next(); // Skip comma
+                                let rt = get_register_number(tokens_iter.next().unwrap());
+                                let target_addr = *symbol_table
+                                    .get(label_name)
+                                    .unwrap_or_else(|| panic!("Undefined label: {}", label_name));
+                                let lo = (target_addr as i32) & 0xFFF;
+                                let hi = ((target_addr as i32 + 0x800) as u32) >> 12;
+
+                                let inst_lui = encode_u_type(0b0110111, rt, hi);
+                                machine_code.push(InstructionCode {
+                                    breakpoint: false,
+                                    address: pc,
+                                    instruction: inst_lui,
+                                    basic_hex: format!("lui x{}, {:#x}", rt, hi),
+                                    basic_dec: format!("lui x{}, {}", rt, hi),
+                                });
+                                pc += 4;
+
+                                let funct3 = match instruction.as_str() {
+                                    "sb" => 0b000,
+                                    "sh" => 0b001,
+                                    "sw" => 0b010,
+                                    _ => unreachable!(),
+                                };
+                                let inst_store = encode_s_type(0b0100011, funct3, rt, rs2, lo as u32);
+                                machine_code.push(InstructionCode {
+                                    breakpoint: false,
+                                    address: pc,
+                                    instruction: inst_store,
+                                    basic_hex: format!("{} x{}, {:#x}(x{})", instruction, rs2, lo, rt),
+                                    basic_dec: format!("{} x{}, {}(x{})", instruction, rs2, lo, rt),
+                                });
+                            } else {
+                                panic!("Invalid syntax for store instruction to label");
+                            }
+                        }
+                        Token::OpenParen => {
+                            // Variant: sw rs2, (rs1) -> imm = 0
+                            let rs1 = get_register_number(tokens_iter.next().unwrap());
+                            tokens_iter.next(); // Skip CloseParen
+                            let funct3 = match instruction.as_str() {
+                                "sb" => 0b000,
+                                "sh" => 0b001,
+                                "sw" => 0b010,
+                                _ => unreachable!(),
+                            };
+                            let encoded = encode_s_type(0b0100011, funct3, rs1, rs2, 0);
+                            machine_code.push(InstructionCode {
+                                breakpoint: false,
+                                address: pc,
+                                instruction: encoded,
+                                basic_hex: format!("{} x{}, 0(x{})", instruction, rs2, rs1),
+                                basic_dec: format!("{} x{}, 0(x{})", instruction, rs2, rs1),
+                            });
+                        }
+                        Token::Immediate(val) => {
+                            // Standard variant: sw rs2, imm(rs1)
+                            tokens_iter.next(); // Skip OpenParen
+                            let rs1 = get_register_number(tokens_iter.next().unwrap());
+                            tokens_iter.next(); // Skip CloseParen
+                            let imm = *val as u32;
+                            let funct3 = match instruction.as_str() {
+                                "sb" => 0b000,
+                                "sh" => 0b001,
+                                "sw" => 0b010,
+                                _ => unreachable!(),
+                            };
+                            let encoded = encode_s_type(0b0100011, funct3, rs1, rs2, imm);
+                            machine_code.push(InstructionCode {
+                                breakpoint: false,
+                                address: pc,
+                                instruction: encoded,
+                                basic_hex: format!("{} x{}, {}(x{})", instruction, rs2, val, rs1),
+                                basic_dec: format!("{} x{}, {}(x{})", instruction, rs2, val, rs1),
+                            });
+                        }
+                        _ => panic!("Unexpected token in store instruction: {:?}", next_token),
+                    }
                 }
 
                 // B-Type Instructions (Branches)
