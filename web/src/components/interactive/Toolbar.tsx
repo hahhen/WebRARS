@@ -23,7 +23,7 @@ export default function Toolbar() {
   const stepOnce = useEmulatorStore((state) => state.stepOnce);
   const isRunning = useEmulatorStore((state) => state.isRunning);
   const setIsRunning = useEmulatorStore((state) => state.setIsRunning);
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
 
   return (
     <div className="flex items-center gap-0.5 p-1 border-b bg-muted/80 rounded-lg">
@@ -73,9 +73,9 @@ export default function Toolbar() {
 
       <Separator orientation="vertical" className="h-5 mx-1" />
       <Button size={"icon"} variant={"ghost"} aria-label="Theme" onClick={() => {
-        setTheme(theme === "dark" ? "light" : "dark");
+        setTheme(resolvedTheme === "dark" ? "light" : "dark");
       }}>
-        {theme === "dark" ? <Sun /> : <Moon />}
+        {resolvedTheme === "dark" ? <Sun /> : <Moon />}
       </Button>
     </div>
   )

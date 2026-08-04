@@ -22,11 +22,12 @@ export default function RunSpeedSlider() {
 
       <div className="relative pt-1 pb-4">
         <Slider
-          value={[runSpeed]} // Wrap the Zustand number in an array for Shadcn
-          onValueChange={(val) => setRunSpeed(val[0])} // Extract the first number to save to Zustand
+          value={[runSpeed]}
+          onValueChange={(val) => setRunSpeed(val[0])}
           max={100}
           step={12.5}
           className="relative z-10 cursor-pointer"
+          aria-label="Run speed slider"
         />
 
         <div

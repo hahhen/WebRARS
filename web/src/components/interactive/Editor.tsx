@@ -19,7 +19,7 @@ export default function EditorComponent() {
     const activeFileId = useEmulatorStore((state) => state.activeFileId);
     const activeFileContent = useEmulatorStore((state) => state.files.find(f => f.id === activeFileId)?.content);
     const updateFileContent = useEmulatorStore((state) => state.updateFileContent);
-    const { theme } = useTheme();
+    const { resolvedTheme } = useTheme();
 
     if (!activeFileId) {
         return (
@@ -34,7 +34,7 @@ export default function EditorComponent() {
             <Editor
                 height="100%"
                 language="riscv"
-                theme={theme === "dark" ? "vs-dark" : "light"} 
+                theme={resolvedTheme === "dark" ? "vs-dark" : "light"} 
                 value={activeFileContent || ""}
                 beforeMount={handleEditorWillMount}
                 onChange={(value) => updateFileContent(activeFileId, value || "")}
